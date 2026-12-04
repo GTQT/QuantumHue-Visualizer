@@ -11,16 +11,15 @@ import net.minecraft.world.storage.WorldSavedData;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 商店的服务端权威存档：在售商品、收购订单、系统商店已售数量。
  *
- * <p>客户端永远不直接读它（专用服务器上根本读不到），界面数据由网络包按页推送；
+ * <p>客户端永远不直接读它（独立服务端上根本读不到），界面数据由网络包按页推送；
  * 这里只负责一致性与落盘。
  */
 public class ShopDatabase extends WorldSavedData {
@@ -30,17 +29,13 @@ public class ShopDatabase extends WorldSavedData {
     /** 下架后仍允许取回的保留时长（小时），超过才真正删除。 */
     private static final int LISTING_RETRIEVE_GRACE_HOURS = 24 * 7;
 
-    private final Map<UUID, TradeItem> listings = new ConcurrentHashMap<>();
-    /**
-     * 卖家 → 其商品 id。内层用 copy-on-write：遍历过程中会顺手剔除失效 id，
-     * 普通 ArrayList 会抛 ConcurrentModificationException。
-     */
-    private final Map<UUID, List<UUID>> playerListings = new ConcurrentHashMap<>();
-    private final List<BuyOrder> buyOrders = new CopyOnWriteArrayList<>();
+    private final Map<UUID, TradeItem> listings = new HashMap<>();
+    private final Map<UUID, List<UUID>> playerListings = new HashMap<>();
+    private final List<BuyOrder> buyOrders = new ArrayList<>();
     /**
      * 系统商店已售出的“份数”，键是 {@code categoryId/itemId}，用于让 JSON 里配置的有限库存真正消耗。
      */
-    private final Map<String, Integer> systemSold = new ConcurrentHashMap<>();
+    private final Map<String, Integer> systemSold = new HashMap<>();
 
     public ShopDatabase() {
         super(DATA_NAME);
@@ -77,7 +72,7 @@ public class ShopDatabase extends WorldSavedData {
             TradeItem tradeItem = new TradeItem((NBTTagCompound) tag);
             if (!tradeItem.isExpired()) {
                 listings.put(tradeItem.id, tradeItem);
-                playerListings.computeIfAbsent(tradeItem.sellerUUID, key -> new CopyOnWriteArrayList<>())
+                playerListings.computeIfAbsent(tradeItem.sellerUUID, key -> new ArrayList<>())
                         .add(tradeItem.id);
             }
         }
@@ -141,7 +136,7 @@ public class ShopDatabase extends WorldSavedData {
 
     public void addListing(TradeItem item) {
         listings.put(item.id, item);
-        playerListings.computeIfAbsent(item.sellerUUID, key -> new CopyOnWriteArrayList<>()).add(item.id);
+        playerListings.computeIfAbsent(item.sellerUUID, key -> new ArrayList<>()).add(item.id);
         markDirty();
     }
 

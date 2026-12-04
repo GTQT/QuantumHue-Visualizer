@@ -13,7 +13,7 @@ import meowmel.quantumhue.config.PageConfigs;
  */
 public class VersionConfig {
 
-    /** 内置兜底的整合包版本号；外部经 API 注册后会被覆盖。 */
+    /** 内置默认的整合包版本号；外部经 API 注册后会被覆盖。 */
     public static final String DEFAULT_VERSION = "1.0.0";
 
     /** 当前整合包版本号；空串表示未配置。 */

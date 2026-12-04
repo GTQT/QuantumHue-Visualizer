@@ -55,7 +55,7 @@ public final class TaskStore {
         lastCreatedTaskId = "";
     }
 
-    public synchronized void handle(TaskSyncPacket packet) {
+    public void handle(TaskSyncPacket packet) {
         if (packet == null) {
             return;
         }
@@ -185,23 +185,23 @@ public final class TaskStore {
         return mc.player == null ? "" : mc.player.getUniqueID().toString();
     }
 
-    public synchronized void requestSummary(String groupId) {
+    public void requestSummary(String groupId) {
         if (groupId == null || groupId.isEmpty()) {
             return;
         }
         send(TaskActionPacket.syncRequest(nextRequestId(), groupId));
     }
 
-    public synchronized void requestSnapshot(String groupId) {
+    public void requestSnapshot(String groupId) {
         requestSummary(groupId);
     }
 
-    public synchronized void createTask(String groupId, String title, String desc, List<String> items) {
+    public void createTask(String groupId, String title, String desc, List<String> items) {
         send(TaskActionPacket.create(nextRequestId(), groupId, title, desc, items));
     }
 
-    public synchronized void updateTask(Task task, String title, String desc,
-                                        List<String> itemIds, List<String> itemTexts) {
+    public void updateTask(Task task, String title, String desc,
+                           List<String> itemIds, List<String> itemTexts) {
         if (task == null) {
             return;
         }
@@ -209,28 +209,28 @@ public final class TaskStore {
                 title, desc, itemIds, itemTexts));
     }
 
-    public synchronized void checkItem(Task task, String itemId, boolean done) {
+    public void checkItem(Task task, String itemId, boolean done) {
         if (task == null) {
             return;
         }
         send(TaskActionPacket.check(nextRequestId(), task.groupId, task.id, task.rev, itemId, done));
     }
 
-    public synchronized void completeTask(Task task, boolean done) {
+    public void completeTask(Task task, boolean done) {
         if (task == null) {
             return;
         }
         send(TaskActionPacket.complete(nextRequestId(), task.groupId, task.id, task.rev, done));
     }
 
-    public synchronized void addComment(Task task, String text) {
+    public void addComment(Task task, String text) {
         if (task == null) {
             return;
         }
         send(TaskActionPacket.comment(nextRequestId(), task.groupId, task.id, task.rev, text));
     }
 
-    public synchronized void deleteTask(Task task) {
+    public void deleteTask(Task task) {
         if (task == null) {
             return;
         }
@@ -246,7 +246,7 @@ public final class TaskStore {
         return "q" + requestCounter + "-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
-    public synchronized List<TaskSummary> getSummaries(String groupId) {
+    public List<TaskSummary> getSummaries(String groupId) {
         Map<String, TaskSummary> map = summaries.get(groupId);
         if (map == null) {
             return Collections.emptyList();
@@ -267,17 +267,17 @@ public final class TaskStore {
         return list;
     }
 
-    public synchronized Task getTask(String groupId, String taskId) {
+    public Task getTask(String groupId, String taskId) {
         Map<String, Task> map = tasks.get(groupId);
         return map == null ? null : map.get(taskId);
     }
 
-    public synchronized TaskSummary getSummary(String groupId, String taskId) {
+    public TaskSummary getSummary(String groupId, String taskId) {
         Map<String, TaskSummary> map = summaries.get(groupId);
         return map == null ? null : map.get(taskId);
     }
 
-    public synchronized int openCount(String groupId) {
+    public int openCount(String groupId) {
         Map<String, TaskSummary> map = summaries.get(groupId);
         if (map == null) {
             return 0;
@@ -291,31 +291,31 @@ public final class TaskStore {
         return n;
     }
 
-    public synchronized String getLastNotice() {
+    public String getLastNotice() {
         return lastNotice;
     }
 
-    public synchronized long getLastNoticeAt() {
+    public long getLastNoticeAt() {
         return lastNoticeAt;
     }
 
-    public synchronized boolean isLastNoticeError() {
+    public boolean isLastNoticeError() {
         return lastNoticeError;
     }
 
-    public synchronized void clearNotice() {
+    public void clearNotice() {
         lastNotice = "";
         lastNoticeAt = 0L;
         lastNoticeError = false;
     }
 
-    public synchronized String consumeCreatedTaskId() {
+    public String consumeCreatedTaskId() {
         String id = lastCreatedTaskId;
         lastCreatedTaskId = "";
         return id;
     }
 
-    public synchronized String getLastErrorGroupId() {
+    public String getLastErrorGroupId() {
         return lastErrorGroupId;
     }
 }

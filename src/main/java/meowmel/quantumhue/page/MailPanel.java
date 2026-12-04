@@ -32,7 +32,7 @@ public final class MailPanel {
     private static final int CLAIM_H = 20;
     private static final long LIST_REQUEST_INTERVAL_MS = 1000L;
     private static final long DETAIL_REQUEST_INTERVAL_MS = 1200L;
-    /** 领取请求的兜底超时，避免服务端包丢失后按钮永远卡在“领取中”。 */
+    /** 领取请求的超时时间，避免服务端包丢失后按钮永远卡在“领取中”。 */
     private static final long CLAIM_TIMEOUT_MS = 5000L;
 
     private final GuiAnnouncement host;
@@ -428,12 +428,8 @@ public final class MailPanel {
     }
 
     private static String currency() {
-        try {
-            String name = PageConfigs.shop().currencyName;
-            return name == null || name.trim().isEmpty() ? "货币" : name.trim();
-        } catch (Throwable ignored) {
-            return "货币";
-        }
+        String name = PageConfigs.shop().currencyName;
+        return name == null || name.trim().isEmpty() ? "货币" : name.trim();
     }
 
     // ================================================================ 输入
