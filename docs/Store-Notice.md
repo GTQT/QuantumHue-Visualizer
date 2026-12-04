@@ -31,7 +31,7 @@ remote/
 | --- | --- |
 | ESC → 商店 / 公告 | 打开 `GuiShop` / `GuiAnnouncement` |
 | `/market` | 打开商店 |
-| `/announcement` | 打开公告页（右侧含「公告」「邮件」页签） |
+| `/announcement` | 打开公告页（右侧含「公告」「签到」「邮件」页签） |
 | `/sell <单价> [数量]` | 把手持物品上架到市场 |
 | `/quantumhue reload` | 丢弃远程缓存，重新采用当前经 API 注册的配置 |
 | `/quantumhue refresh` | 重读配置，并在客户端/服务端后台重新预取更新日志、公告、社群服务与邮件 |
@@ -136,15 +136,16 @@ QuantumHuePageApi.registerPackVersion("1.9.0");   // 传空串表示版本未知
 
 ### 固定页签
 
-公告页（`GuiAnnouncement`）的页签写死在代码里，**没有任何可配置页签**，按顺序四个：
+公告页（`GuiAnnouncement`）的页签写死在代码里，**没有任何可配置页签**，按顺序五个：
 
 1. **更新日志**：读取内存中的更新日志；模组会先比较版本 JSON 文件名/内容里的版本号，
    只保留 **不低于本地版本** 的条目（包含当前版本，旧版本不会展示）；
 2. **公告**：`AnnouncementPanel` 绘制，左侧列表、右侧正文，数据来自公告索引列出的 JSON；
 3. **社群服务**：加载阶段拉取的远程 `community.txt`；
-4. **邮件**：`MailPanel` 绘制，只来自服务端远程数据；`MailConfig.enabled` 为 `false` 时不显示。
+4. **签到**：`CheckinPanel` 绘制，月历签到 + 每月累计奖励，状态与发奖全部在服务端；
+5. **邮件**：`MailPanel` 绘制，只来自服务端远程数据；`MailConfig.enabled` 为 `false` 时不显示。
 
-地址只决定对应页签有没有数据；拉取失败时页签仍在，显示「尚未同步」的空状态。
+远程地址只决定对应页签有没有数据；拉取失败时页签仍在，显示「尚未同步」的空状态。
 文本支持 `&` 颜色码与 `#` 注释行。
 
 ### 拉取策略
@@ -240,9 +241,47 @@ QuantumHuePageApi.registerPackVersion("1.9.0");   // 传空串表示版本未知
 单机或自己开房时玩家本人就是服务端，能改配置、能改存档、能开创造——这不由邮件系统负责防范；
 它防的是多人服务器里客户端单方面伪造奖励。
 
+## 签到
+
+公告页新增「签到」页签，判定与发奖全部在服务端：
+
+- 日历按周一开头排列，点击**今天**的日期签到；每个自然日只能签一次；
+- **签到没有内置奖品**：周一到周日的每日奖励、每月累计奖励都由整合包在加载阶段通过
+  `meowmel.quantumhue.api.QuantumHuePageApi` 注册，加载完成时统一构建；没有注册任何奖励时
+  页签显示「奖励尚未配置」，服务端也会拒绝签到；
+- 每日奖励按星期几轮替（1 = 周一 … 7 = 周日），周末给多少由整合包决定；累计档位与门槛
+  同样由整合包注册，不写死具体天数；
+- 奖励物品既可以写注册名 + meta，也可以**直接传 `ItemStack`**：堆栈会被拷贝，完整保留 NBT
+  （附魔、自定义名称、模组数据），展示与发放都用拷贝，注册后修改原堆栈不影响生效配置；
+  注册代码需要在客户端与服务端都会执行的加载阶段运行（一般放在 common 的 preInit）；
+- 奖励发放走 `EconomyBridge`（FTB Money）与 `ShopDelivery.give`；没装经济系统时只发物品，并在结果里说明；
+- 签到与领取记录写入 `quantumhue_checkin_data`（`WorldSavedData`）：每名玩家只保留当前月的
+  `year / month / checkedMask / claimedMask` 位图，累计领取按门槛天数记位，跨月自动清零；
+- 客户端只发动作（签到 / 领取某个门槛天数），不传奖励内容；服务端重新校验日期、累计门槛与是否已领；
+- 日期取服务端系统时区的 `LocalDate.now()`，客户端改时钟不影响判定；
+- `QuantumHuePageApi.setCheckinEnabled(false)` 时页签仍在，但显示「未启用」并拒绝签到。
+
+注册示例（`weekday` 为 1~7，`days` 为累计门槛，1~31）：
+
+```java
+QuantumHuePageApi.setCheckinReward(1,
+        CheckinConfig.reward(20).withItem("minecraft:coal", 0, 8, "煤炭"));
+
+// 直接给 ItemStack：附魔、自定义名等 NBT 原样保留
+ItemStack rewardSword = new ItemStack(Items.DIAMOND_SWORD);
+rewardSword.addEnchantment(Enchantment.SHARPNESS, 3);
+QuantumHuePageApi.setCheckinReward(6,
+        CheckinConfig.reward(90).withItem(rewardSword));
+
+QuantumHuePageApi.addCheckinMilestone(3,
+        CheckinConfig.reward(150).withItem("minecraft:iron_ingot", 0, 8, "铁锭"));
+```
+
+奖励对象在注册时会被复制；`clearCheckinRewards()` 清空全部内容并回到「未配置」状态。
+
 ## 货币兼容
 
-商店与邮件奖励通过 `meowmel.quantumhue.market.EconomyBridge` 反射调用 FTB Money 的
+商店、邮件与签到奖励通过 `meowmel.quantumhue.market.EconomyBridge` 反射调用 FTB Money 的
 `getMoney(EntityPlayer)` / `setMoney(EntityPlayer, long)`，不把 FTB Money 变成硬依赖：
 没装时界面照常打开，余额为 0，购买/货币奖励会被服务端拒绝并提示。
 
@@ -342,6 +381,8 @@ LotteryConfig current = QuantumHuePageApi.getLotteryConfig();
 | `MessageSellItem` / `MessageRemoveListing` | C→S | 上架 / 下架取回 |
 | `MessageMailAction` | C→S | 请求邮件列表/详情、领取（只传 mailId） |
 | `MessageMailView` | S→C | 邮件摘要、详情、奖励、错误提示 |
+| `MessageCheckinAction` | C→S | 请求签到状态、签到、领取累计奖励（只传动作与门槛天数） |
+| `MessageCheckinView` | S→C | 签到状态（月份、已签到位图、累计领取位图、今日是否已签）与操作结果 |
 | `MessageLotteryAction` | C→S | 请求抽奖页、按所选奖池与行数抽奖（只传行动、奖池 id 与行数） |
 | `MessageLotteryView` | S→C | 全部奖池快照、余额、抽奖结果、提示 |
 
@@ -356,5 +397,7 @@ LotteryConfig current = QuantumHuePageApi.getLotteryConfig();
   `PageThemePanel` 浮层，点色卡即写盘，因此不需要关闭页面、也不会丢搜索词和滚动位置；
 - 「公告」页签由 `AnnouncementPanel` 绘制，左侧公告列表、右侧正文预览；
 - 「邮件」页签由 `MailPanel` 绘制，左侧邮件列表、右侧正文/奖励/领取按钮；
+- 「签到」页签由 `CheckinPanel` 绘制，上半部分月历（今天格子点击签到、周末暖色）、
+  下半部分累计奖励卡片与领取按钮（档位与内容由整合包注册，未注册时显示空状态）；
 - 「幸运抽奖」页签由 `LotteryPanel` 绘制，5 列 × 最多 3 行的转轮、奖池切换条、三个抽奖按钮与可滚动奖池表；
 - 这些面板共用同一套配色与滚动条，与商店页保持一致。

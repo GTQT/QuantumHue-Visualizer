@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * 更新与公告页。
  *
- * <p>页签固定为四个：更新日志、公告、社群服务、邮件（邮件受内置的邮件总开关控制）；
+ * <p>页签固定为五个：更新日志、公告、社群服务、签到、邮件（邮件受内置的邮件总开关控制）；
  * 没有任何可配置页签，远程地址只决定拉不拉数据。
  *
  * <p>任何网络请求都不在页面打开时发生：内容来自启动预取缓存，手动刷新由命令触发。
@@ -32,6 +32,7 @@ public class GuiAnnouncement extends PageScreen {
 
     private final List<TabView> tabs = new ArrayList<>();
     private final AnnouncementPanel announcementPanel = new AnnouncementPanel(this);
+    private final CheckinPanel checkinPanel = new CheckinPanel(this);
     private final MailPanel mailPanel = new MailPanel(this);
     private int currentIndex;
     private String currentTabId = "update";
@@ -58,10 +59,12 @@ public class GuiAnnouncement extends PageScreen {
 
     private void rebuildTabs() {
         tabs.clear();
-        // 页签固定：更新日志 / 公告 / 社群服务 / 邮件
+        // 页签固定：更新日志 / 公告 / 社群服务 / 签到 / 邮件
         tabs.add(new TabView("update", "更新日志", "update"));
         tabs.add(new TabView("announcements", "公告", "announcements"));
         tabs.add(new TabView("community", "社群服务", "community"));
+        // 签到：日历 + 本月累计奖励，状态由服务端按真实日期校验
+        tabs.add(new TabView("checkin", "签到", "checkin"));
         // 邮件正文与奖励只来自服务端远程数据，只有内置总开关打开时才显示
         if (PageConfigs.mail().enabled) {
             tabs.add(new TabView("mail", "邮件", "mail"));
@@ -78,6 +81,10 @@ public class GuiAnnouncement extends PageScreen {
 
     private boolean isAnnouncementsTab() {
         return currentIndex < tabs.size() && "announcements".equals(tabs.get(currentIndex).type);
+    }
+
+    private boolean isCheckinTab() {
+        return currentIndex < tabs.size() && "checkin".equals(tabs.get(currentIndex).type);
     }
 
     private boolean isMailTab() {
@@ -128,6 +135,11 @@ public class GuiAnnouncement extends PageScreen {
         if ("mail".equals(tab.type)) {
             contentLines = Collections.emptyList();
             mailPanel.open();
+            return;
+        }
+        if ("checkin".equals(tab.type)) {
+            contentLines = Collections.emptyList();
+            checkinPanel.open();
             return;
         }
         if ("community".equals(tab.type)) {
@@ -246,6 +258,10 @@ public class GuiAnnouncement extends PageScreen {
             mailPanel.draw(mouseX, mouseY);
             return;
         }
+        if (isCheckinTab()) {
+            checkinPanel.draw(mouseX, mouseY);
+            return;
+        }
         drawContent();
         if (maxScroll > 0) {
             drawScrollbar(contentX + contentWidth + 2, contentY, PageTheme.SCROLL_W, contentHeight,
@@ -297,6 +313,9 @@ public class GuiAnnouncement extends PageScreen {
         }
         if (isMailTab()) {
             return mailPanel.click(mouseX, mouseY, button);
+        }
+        if (isCheckinTab()) {
+            return checkinPanel.click(mouseX, mouseY, button);
         }
         if (maxScroll > 0) {
             int barX = contentX + contentWidth + 2;
@@ -354,6 +373,9 @@ public class GuiAnnouncement extends PageScreen {
         if (isMailTab()) {
             return mailPanel.wheel(mouseX, mouseY, wheel);
         }
+        if (isCheckinTab()) {
+            return checkinPanel.wheel(mouseX, mouseY, wheel);
+        }
         if (maxScroll <= 0 || !in(mouseX, mouseY, contentX, contentY, contentWidth, contentHeight)) {
             return false;
         }
@@ -393,7 +415,7 @@ public class GuiAnnouncement extends PageScreen {
         }
     }
 
-    /** 页签的运行时视图：四个页签都是固定内容，只需 id / 标签 / 类型。 */
+    /** 页签的运行时视图：五个页签都是固定内容，只需 id / 标签 / 类型。 */
     private static final class TabView {
         final String id;
         final String label;

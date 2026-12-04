@@ -9,6 +9,8 @@ import meowmel.quantumhue.chat.packets.TaskActionPacket;
 import meowmel.quantumhue.chat.packets.TaskSyncPacket;
 import meowmel.quantumhue.chat.packets.TpRequestPacket;
 import meowmel.quantumhue.network.packet.MessageBuyItem;
+import meowmel.quantumhue.network.packet.MessageCheckinAction;
+import meowmel.quantumhue.network.packet.MessageCheckinView;
 import meowmel.quantumhue.network.packet.MessageMailAction;
 import meowmel.quantumhue.network.packet.MessageMailView;
 import meowmel.quantumhue.network.packet.MessageLotteryAction;
@@ -188,6 +190,18 @@ public class PacketHandler {
         instance.registerMessage(
                 MessageMailAction.Handler.class,
                 MessageMailAction.class,
+                packetId++,
+                Side.SERVER);
+
+        // 每日签到
+        instance.registerMessage(
+                MessageCheckinView.Handler.class,
+                MessageCheckinView.class,
+                packetId++,
+                Side.CLIENT);
+        instance.registerMessage(
+                MessageCheckinAction.Handler.class,
+                MessageCheckinAction.class,
                 packetId++,
                 Side.SERVER);
 

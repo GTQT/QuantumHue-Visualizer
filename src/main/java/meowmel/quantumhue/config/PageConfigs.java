@@ -1,6 +1,7 @@
 package meowmel.quantumhue.config;
 
 import com.meowmel.quantumhue.Tags;
+import meowmel.quantumhue.checkin.CheckinConfig;
 import meowmel.quantumhue.lottery.LotteryConfig;
 import meowmel.quantumhue.mail.MailConfig;
 import meowmel.quantumhue.mail.MailService;
@@ -33,7 +34,7 @@ import java.util.Set;
  *
  * <p>公告的远程地址、超时、镜像、本机代理端口不在这里，只有一份：{@code quantumhue.cfg} 的
  * {@code Notice} 段（{@code QuantumHueConfig.notice}），使用方直接读它；
- * 页签固定为更新日志/公告/社群服务/邮件，不可配置。邮件参数仍内置在 {@link MailConfig}。
+ * 页签固定为更新日志/公告/社群服务/签到/邮件，不可配置。邮件参数仍内置在 {@link MailConfig}。
  *
  * <p>两侧都会加载：客户端用货币名等展示参数，服务端用商品目录、订单池与邮件端点。
  */
@@ -65,6 +66,14 @@ public final class PageConfigs {
     private static volatile boolean shopBuilt;
     /** 抽奖配置；与商店一起在加载完成阶段构建。 */
     private static volatile LotteryConfig lottery = new LotteryConfig();
+    /** 每日签到开关；与商店一起在加载完成阶段构建。 */
+    private static volatile boolean checkinEnabled = true;
+    /** 签到每日奖励注册记录：星期几（1~7） -> 奖励。 */
+    private static final LinkedHashMap<Integer, CheckinConfig.Reward> pendingCheckinRewards = new LinkedHashMap<>();
+    /** 签到每月累计奖励注册记录：门槛天数 -> 奖励。 */
+    private static final LinkedHashMap<Integer, CheckinConfig.Reward> pendingCheckinMilestones = new LinkedHashMap<>();
+    /** 签到配置；与商店一起在加载完成阶段构建。未注册时为空表。 */
+    private static volatile CheckinConfig checkin = new CheckinConfig();
 
     private static final long MAX_MONEY = 1_000_000_000_000_000L;
 
@@ -89,6 +98,11 @@ public final class PageConfigs {
     /** 当前生效的抽奖配置；加载完成前是空奖池，加载完成后为据记录表构建的结果。 */
     public static LotteryConfig lottery() {
         return lottery;
+    }
+
+    /** 当前生效的签到配置；外部未注册时为空表（页面显示“奖励尚未配置”）。 */
+    public static CheckinConfig checkin() {
+        return checkin;
     }
 
     /** 当前整合包版本；外部未注册时为内置默认 {@code 1.0.0}。 */
@@ -330,6 +344,54 @@ public final class PageConfigs {
         }
     }
 
+    // ================================================================ 每日签到
+
+    /** 开关签到；关闭后页面仍可打开，但签到与领取会被服务端拒绝。 */
+    public static synchronized void setCheckinEnabled(boolean enabled) {
+        checkinEnabled = enabled;
+        if (shopBuilt) {
+            buildShopFromRegistry();
+        }
+    }
+
+    /**
+     * 设置星期几的每日奖励；{@code weekday} 为 1（周一）~7（周日）。
+     * 传 {@code null} 会删除该天的奖励。奖励对象会被复制，注册后再修改原对象不影响生效配置。
+     */
+    public static synchronized void setCheckinReward(int weekday, CheckinConfig.Reward reward) {
+        if (weekday < 1 || weekday > 7) {
+            return;
+        }
+        if (reward == null) {
+            pendingCheckinRewards.remove(weekday);
+        } else {
+            pendingCheckinRewards.put(weekday, reward.copy());
+        }
+        if (shopBuilt) {
+            buildShopFromRegistry();
+        }
+    }
+
+    /** 添加或替换一档每月累计奖励；同一门槛天数以最后一次注册为准。 */
+    public static synchronized void addCheckinMilestone(int days, CheckinConfig.Reward reward) {
+        if (days < 1 || days > 31 || reward == null) {
+            return;
+        }
+        pendingCheckinMilestones.put(days, reward.copy());
+        if (shopBuilt) {
+            buildShopFromRegistry();
+        }
+    }
+
+    /** 清空全部签到奖励；页面会显示“奖励尚未配置”。 */
+    public static synchronized void clearCheckinRewards() {
+        pendingCheckinRewards.clear();
+        pendingCheckinMilestones.clear();
+        if (shopBuilt) {
+            buildShopFromRegistry();
+        }
+    }
+
     /**
      * 据记录表构建商店：在 {@code FMLLoadCompleteEvent}（游戏加载完成阶段）调用，此时所有模组
      * 加载期的注册都已进入记录表，统一落进 {@link #shop} 并做结构校验。
@@ -352,6 +414,7 @@ public final class PageConfigs {
         shop = config;
         shopBuilt = true;
         buildLottery();
+        buildCheckin();
     }
 
     /** 据记录表构建抽奖配置；没有注册任何奖池时按需使用内置演示奖池。 */
@@ -393,6 +456,55 @@ public final class PageConfigs {
         }
         normalizeLottery(config);
         lottery = config;
+    }
+
+    /**
+     * 据记录表构建签到配置：没有注册任何奖励时保持空表，客户端据此显示“奖励尚未配置”，
+     * 服务端拒绝签到；不提供任何内置奖品。
+     */
+    private static void buildCheckin() {
+        CheckinConfig config = new CheckinConfig();
+        config.enabled = checkinEnabled;
+        for (Map.Entry<Integer, CheckinConfig.Reward> entry : pendingCheckinRewards.entrySet()) {
+            CheckinConfig.Reward reward = normalizeCheckinReward(entry.getValue());
+            if (reward != null) {
+                config.weekdays.put(entry.getKey(), reward);
+            }
+        }
+        List<CheckinConfig.Milestone> milestones = new ArrayList<>();
+        for (Map.Entry<Integer, CheckinConfig.Reward> entry : pendingCheckinMilestones.entrySet()) {
+            CheckinConfig.Reward reward = normalizeCheckinReward(entry.getValue());
+            if (reward != null) {
+                milestones.add(new CheckinConfig.Milestone(entry.getKey(), reward));
+            }
+        }
+        milestones.sort((left, right) -> Integer.compare(left.days, right.days));
+        config.milestones.addAll(milestones);
+        checkin = config;
+    }
+
+    /** 签到奖励校验：金额与物品数量夹到合法区间，空物品名丢弃；整档为空时返回 {@code null}。 */
+    private static CheckinConfig.Reward normalizeCheckinReward(CheckinConfig.Reward reward) {
+        if (reward == null) {
+            return null;
+        }
+        CheckinConfig.Reward result = new CheckinConfig.Reward(clamp(reward.money, 0L, MAX_MONEY));
+        int items = 0;
+        for (CheckinConfig.Item item : reward.items) {
+            if (item == null || isBlank(item.item)) {
+                continue;
+            }
+            // copy() 保留 ItemStack 原型（含 NBT），只把数量与名称夹到合法范围
+            CheckinConfig.Item normalized = item.copy();
+            normalized.item = item.item.trim();
+            normalized.meta = Math.max(0, item.meta);
+            normalized.count = clamp(item.count, 1, 2304);
+            result.items.add(normalized);
+            if (++items >= 8) {
+                break;
+            }
+        }
+        return result.isEmpty() ? null : result;
     }
 
     /** 取（或按需创建）某分类的注册槽位；空白 id 归到空串槽位，构建时由校验器补出分类 id。 */

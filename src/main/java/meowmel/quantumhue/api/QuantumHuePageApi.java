@@ -1,5 +1,6 @@
 package meowmel.quantumhue.api;
 
+import meowmel.quantumhue.checkin.CheckinConfig;
 import meowmel.quantumhue.config.PageConfigs;
 import meowmel.quantumhue.lottery.LotteryConfig;
 import meowmel.quantumhue.market.ShopConfig;
@@ -8,9 +9,10 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * QuantumHue 页面系统的对外开放 API：整合包 / 前置模组用它注册商店内容与整合包版本。
+ * QuantumHue 页面系统的对外开放 API：整合包 / 前置模组用它注册商店、抽奖、签到内容与整合包版本。
  *
- * <p>商店与整合包版本都不再读写本地 json 文件，运营内容完全从这里进。
+ * <p>商店与整合包版本都不再读写本地 json 文件，运营内容完全从这里进。签到同理：模组不带任何
+ * 内置签到奖品，没注册时页面显示“奖励尚未配置”。
  *
  * <p>商店是<b>增量注册</b>模型，不是一次性整棵替换：
  * <ol>
@@ -221,6 +223,69 @@ public final class QuantumHuePageApi {
     /** 当前生效的抽奖配置；加载完成前为空奖池。 */
     public static LotteryConfig getLotteryConfig() {
         return PageConfigs.lottery();
+    }
+
+    // ================================================================ 每日签到
+
+    /**
+     * 开关签到；关闭后页面仍可打开，但签到与领取会被服务端拒绝。
+     *
+     * <p>签到没有内置奖品：周一到周日的奖励与每月累计奖励都必须由整合包注册，未注册时页面
+     * 显示“奖励尚未配置”，服务端也会拒绝签到。奖励对象会被复制，注册后继续修改原对象不影响生效配置。
+     *
+     * <p>示例：
+     * <pre>{@code
+     * // 周一奖励：20 货币 + 煤炭×8
+     * QuantumHuePageApi.setCheckinReward(1,
+     *         CheckinConfig.reward(20).withItem("minecraft:coal", 0, 8, "煤炭"));
+     * // 也可以直接传 ItemStack，完整保留 NBT（附魔、自定义名、模组数据）
+     * ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+     * sword.addEnchantment(Enchantment.SHARPNESS, 3);
+     * QuantumHuePageApi.setCheckinReward(6,
+     *         CheckinConfig.reward(90).withItem(sword));
+     * // 每月累计 1/3/5/7/14 天
+     * QuantumHuePageApi.addCheckinMilestone(3,
+     *         CheckinConfig.reward(150).withItem("minecraft:iron_ingot", 0, 8, "铁锭"));
+     * }</pre>
+     */
+    public static void setCheckinEnabled(boolean enabled) {
+        PageConfigs.setCheckinEnabled(enabled);
+    }
+
+    /**
+     * 设置星期几的每日奖励；{@code weekday} 为 1（周一）~7（周日），越界会被忽略。
+     * 传 {@code null} 删除该天的奖励（该天将无法签到）。
+     */
+    public static void setCheckinReward(int weekday, CheckinConfig.Reward reward) {
+        PageConfigs.setCheckinReward(weekday, reward);
+    }
+
+    /** 便捷重载：只发货币的每日奖励。 */
+    public static void setCheckinReward(int weekday, long money) {
+        PageConfigs.setCheckinReward(weekday, CheckinConfig.reward(money));
+    }
+
+    /**
+     * 添加或替换一档每月累计奖励；{@code days} 为门槛天数（1~31），同一门槛以最后一次注册为准。
+     * 档位数量与门槛都不写死，由整合包决定。
+     */
+    public static void addCheckinMilestone(int days, CheckinConfig.Reward reward) {
+        PageConfigs.addCheckinMilestone(days, reward);
+    }
+
+    /** 便捷重载：只发货币的累计奖励。 */
+    public static void addCheckinMilestone(int days, long money) {
+        PageConfigs.addCheckinMilestone(days, CheckinConfig.reward(money));
+    }
+
+    /** 清空全部签到奖励；页面会显示“奖励尚未配置”。 */
+    public static void clearCheckinRewards() {
+        PageConfigs.clearCheckinRewards();
+    }
+
+    /** 当前生效的签到配置；加载完成前为空表。 */
+    public static CheckinConfig getCheckinConfig() {
+        return PageConfigs.checkin();
     }
 
     // ================================================================ 整合包版本

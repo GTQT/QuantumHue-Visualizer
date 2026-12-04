@@ -301,6 +301,18 @@ public final class PauseLayout {
         return new Box(arcX(y + unscrolled.h * 0.5f) + column, y, unscrolled.w, unscrolled.h);
     }
 
+    /**
+     * Where a tile sits once the column has scrolled, in <em>this</em> layout.
+     *
+     * <p>Only the desktop board hangs its tiles off the disc, so only there is x re-derived from
+     * {@link #arcX}.  The compact board stacks two straight columns instead; applying the arc to
+     * them made every tile slide sideways, and further the higher up the list it sat, as soon as
+     * the column scrolled.
+     */
+    public Box scrollTile(Box unscrolled, float scroll) {
+        return compact ? unscrolled.translate(0f, -scroll) : scrolledTile(unscrolled, scroll);
+    }
+
     /** Board rectangle of the "back to game" segment: the part of the disc below the chord. */
     public static Box resumeBounds() {
         float halfWidth = (float) Math.sqrt(RESUME_R * RESUME_R - RESUME_CHORD * RESUME_CHORD);

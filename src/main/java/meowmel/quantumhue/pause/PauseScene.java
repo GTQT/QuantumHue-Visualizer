@@ -1284,24 +1284,31 @@ public final class PauseScene {
             float x0 = track.x + cell * (cellWidth + gap);
             float x1 = x0 + cellWidth;
             float fill = PauseTimeline.clamp01(used * cells - cell);
+            // p.lines() reads four floats per segment, so every edge is written as its own
+            // segment pair.  Packing five points in a row (0,2,4,6,8) made the last three
+            // segments read whatever the previous draw had left in PTS, which is what threw the
+            // fan of stray lines across the console.
             project(s, x0, track.y, plane, PTS, 0);
             project(s, x1, track.y, plane, PTS, 2);
-            project(s, x1, track.bottom(), plane, PTS, 4);
-            project(s, x0, track.bottom(), plane, PTS, 6);
-            project(s, x0, track.y, plane, PTS, 8);
-            p.lines(PTS, 5, LINE[0], LINE[1], LINE[2], 0.42f * alpha, lw(s, 1.3f));
+            project(s, x1, track.y, plane, PTS, 4);
+            project(s, x1, track.bottom(), plane, PTS, 6);
+            project(s, x1, track.bottom(), plane, PTS, 8);
+            project(s, x0, track.bottom(), plane, PTS, 10);
+            project(s, x0, track.bottom(), plane, PTS, 12);
+            project(s, x0, track.y, plane, PTS, 14);
+            p.lines(PTS, 4, LINE[0], LINE[1], LINE[2], 0.42f * alpha, lw(s, 1.3f));
             if (fill <= 0f) {
                 continue;
             }
             float right = x0 + cellWidth * fill;
             project(s, x0, track.y + track.h * 0.5f, plane, PTS, 0);
             project(s, right, track.y + track.h * 0.5f, plane, PTS, 2);
-            p.lines(PTS, 2, charge[0], charge[1], charge[2], 0.95f * alpha, lw(s, 4.2f));
+            p.lines(PTS, 1, charge[0], charge[1], charge[2], 0.95f * alpha, lw(s, 4.2f));
         }
         // the exact watermark, so a partial cell still reads as a precise amount
         project(s, track.x + track.w * used, track.y - 3f, plane, PTS, 0);
         project(s, track.x + track.w * used, track.bottom() + 3f, plane, PTS, 2);
-        p.lines(PTS, 2, GOLD[0], GOLD[1], GOLD[2], 0.95f * alpha, lw(s, 1.8f));
+        p.lines(PTS, 1, GOLD[0], GOLD[1], GOLD[2], 0.95f * alpha, lw(s, 1.8f));
         systemRow(p, s, plane, box, box.x + 300f, box.right() - 16f, box.y + 134f,
                 "PLAYERS", Integer.toString(tick(d.players, count)), alpha);
         systemRow(p, s, plane, box, box.x + 300f, box.right() - 16f, box.y + 156f,
@@ -1649,7 +1656,7 @@ public final class PauseScene {
                 continue;
             }
             Box scrolled = slot.style == PauseLayout.Style.TILE
-                    ? PauseLayout.scrolledTile(slot.box, s.scroll) : slot.box;
+                    ? layout.scrollTile(slot.box, s.scroll) : slot.box;
             if (slot.style == PauseLayout.Style.TILE && !insideBand(s, scrolled)) {
                 continue;
             }
@@ -1789,9 +1796,10 @@ public final class PauseScene {
         float direction = slot.style == PauseLayout.Style.TILE && slot.box.w < 320f ? 1f : -1f;
         Box box;
         if (slot.style == PauseLayout.Style.TILE) {
-            // Scroll first, then the hover offsets: the scroll moves the tile *along the arc*, so the
-            // column's inner edge keeps hugging the disc no matter where the list is.
-            box = PauseLayout.scrolledTile(slot.box, scrollOf(s, slot))
+            // Scroll first, then the hover offsets.  On the desktop board the scroll moves the tile
+            // *along the arc* so the column's inner edge keeps hugging the disc; the compact board
+            // has no disc, so {@link PauseLayout#scrollTile} only moves it down.
+            box = s.layout.scrollTile(slot.box, scrollOf(s, slot))
                     .translate(slide + direction * hover * 2f, -lift);
         } else {
             box = slot.box.translate(slide + direction * hover * 2f, -lift - scrollOf(s, slot));
