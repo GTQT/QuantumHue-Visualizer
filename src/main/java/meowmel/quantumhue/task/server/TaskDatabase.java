@@ -5,7 +5,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import meowmel.quantumhue.QuantumHue;
 import meowmel.quantumhue.task.model.Task;
 import meowmel.quantumhue.task.model.TaskComment;
 import meowmel.quantumhue.task.model.TaskItem;
@@ -13,6 +15,7 @@ import meowmel.quantumhue.task.model.TaskItem;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
@@ -51,15 +54,13 @@ public final class TaskDatabase {
         return file;
     }
 
-    public synchronized void load() {
+    public void load() {
         groups.clear();
         nextTaskId = 0;
         if (file == null || !file.isFile()) {
             return;
         }
-        Reader reader = null;
-        try {
-            reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8);
+        try (Reader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
             JsonElement rootElem = new JsonParser().parse(reader);
             if (rootElem == null || !rootElem.isJsonObject()) {
                 return;
@@ -84,10 +85,8 @@ public final class TaskDatabase {
                 }
                 groups.put(entry.getKey(), map);
             }
-        } catch (Exception ignored) {
-            // 文件坏了就当作空任务板，至少不阻止进服。
-        } finally {
-            closeQuietly(reader);
+        } catch (IOException | JsonParseException | IllegalStateException e) {
+            QuantumHue.LOGGER.error("[Task] 读取任务板存档失败: {}", file, e);
         }
     }
 
@@ -105,7 +104,8 @@ public final class TaskDatabase {
             }
             sanitizeTask(task);
             return task;
-        } catch (Exception ignored) {
+        } catch (JsonParseException e) {
+            QuantumHue.LOGGER.warn("[Task] 忽略损坏的任务记录", e);
             return null;
         }
     }
@@ -137,7 +137,7 @@ public final class TaskDatabase {
         }
     }
 
-    public synchronized void save() {
+    public void save() {
         if (file == null) {
             return;
         }
@@ -161,39 +161,25 @@ public final class TaskDatabase {
         root.add("groups", groupsObj);
 
         File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
-        Writer writer = null;
         try {
-            writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8);
-            GSON.toJson(root, writer);
-            writer.flush();
-            closeQuietly(writer);
-            writer = null;
+            try (Writer writer = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+                GSON.toJson(root, writer);
+                writer.flush();
+            }
             try {
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
-            } catch (Exception atomicFailed) {
+            } catch (IOException atomicFailed) {
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             dirty = false;
             lastSave = System.currentTimeMillis();
-        } catch (Exception ignored) {
-            // 保存失败下一轮再试。
-        } finally {
-            closeQuietly(writer);
+        } catch (IOException e) {
+            QuantumHue.LOGGER.error("[Task] 保存任务板存档失败: {}", file, e);
         }
     }
 
-    private static void closeQuietly(java.io.Closeable closeable) {
-        if (closeable == null) {
-            return;
-        }
-        try {
-            closeable.close();
-        } catch (Exception ignored) {
-        }
-    }
-
-    public synchronized Map<String, Task> group(String groupId) {
+    public Map<String, Task> group(String groupId) {
         Map<String, Task> map = groups.get(groupId);
         if (map == null) {
             map = new LinkedHashMap<>();
@@ -202,12 +188,12 @@ public final class TaskDatabase {
         return map;
     }
 
-    public synchronized Task get(String groupId, String taskId) {
+    public Task get(String groupId, String taskId) {
         Map<String, Task> map = groups.get(groupId);
         return map == null ? null : map.get(taskId);
     }
 
-    public synchronized void put(Task task) {
+    public void put(Task task) {
         if (task == null || task.groupId == null || task.id == null) {
             return;
         }
@@ -215,7 +201,7 @@ public final class TaskDatabase {
         dirty = true;
     }
 
-    public synchronized List<Task> all(String groupId) {
+    public List<Task> all(String groupId) {
         Map<String, Task> map = groups.get(groupId);
         if (map == null) {
             return new ArrayList<>();
@@ -223,13 +209,13 @@ public final class TaskDatabase {
         return new ArrayList<>(map.values());
     }
 
-    public synchronized String allocateTaskId() {
+    public String allocateTaskId() {
         nextTaskId++;
         dirty = true;
         return "t" + nextTaskId;
     }
 
-    public synchronized int nextItemNumber(Task task) {
+    public int nextItemNumber(Task task) {
         int max = 0;
         if (task != null && task.items != null) {
             for (TaskItem item : task.items) {
@@ -245,7 +231,7 @@ public final class TaskDatabase {
         return max + 1;
     }
 
-    public synchronized int nextCommentNumber(Task task) {
+    public int nextCommentNumber(Task task) {
         int max = 0;
         if (task != null && task.comments != null) {
             for (TaskComment comment : task.comments) {
@@ -261,7 +247,7 @@ public final class TaskDatabase {
         return max + 1;
     }
 
-    public synchronized void pruneGroup(String groupId, int maxTasks) {
+    public void pruneGroup(String groupId, int maxTasks) {
         Map<String, Task> map = group(groupId);
         if (map.size() <= maxTasks) {
             return;
@@ -287,7 +273,7 @@ public final class TaskDatabase {
         dirty = true;
     }
 
-    public synchronized void archiveOld(long now, long archiveMs) {
+    public void archiveOld(long now, long archiveMs) {
         boolean changed = false;
         for (Map<String, Task> map : groups.values()) {
             for (Iterator<Task> it = map.values().iterator(); it.hasNext(); ) {
@@ -304,15 +290,15 @@ public final class TaskDatabase {
         }
     }
 
-    public synchronized boolean isDirty() {
+    public boolean isDirty() {
         return dirty;
     }
 
-    public synchronized long lastSave() {
+    public long lastSave() {
         return lastSave;
     }
 
-    public synchronized void markDirty() {
+    public void markDirty() {
         dirty = true;
     }
 }

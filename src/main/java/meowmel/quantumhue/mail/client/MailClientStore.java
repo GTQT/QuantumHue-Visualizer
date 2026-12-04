@@ -15,29 +15,28 @@ import java.util.List;
  */
 public final class MailClientStore {
 
-    private static volatile List<MailSummary> summaries = Collections.emptyList();
-    private static volatile MailDetail detail;
-    private static volatile boolean loading;
-    private static volatile boolean enabled = true;
-    private static volatile String listNote = "";
-    private static volatile String error = "";
-    private static volatile String errorMailId = "";
+    private static List<MailSummary> summaries = Collections.emptyList();
+    private static MailDetail detail;
+    private static boolean loading;
+    private static boolean enabled = true;
+    private static String listNote = "";
+    private static String error = "";
+    private static String errorMailId = "";
 
     private MailClientStore() {}
 
     // ================================================================ 写入
 
-    public static synchronized void setList(boolean loading, boolean enabled, List<MailSummary> list) {
+    public static void setList(boolean loading, boolean enabled, List<MailSummary> list) {
         setList(loading, enabled, list, "");
     }
 
-    public static synchronized void setList(boolean loading, boolean enabled, List<MailSummary> list,
-                                            String note) {
+    public static void setList(boolean loading, boolean enabled, List<MailSummary> list,
+                               String note) {
         MailClientStore.loading = loading;
         MailClientStore.enabled = enabled;
         MailClientStore.listNote = note == null ? "" : note;
-        List<MailSummary> copy = new ArrayList<>(list == null ? Collections.emptyList() : list);
-        summaries = Collections.unmodifiableList(copy);
+        summaries = new ArrayList<>(list == null ? Collections.emptyList() : list);
         // 详情对应的邮件已经不在列表里时清掉，避免展示已删除的邮件
         MailDetail current = detail;
         if (current != null && findIn(summaries, current.id) == null) {
@@ -45,7 +44,7 @@ public final class MailClientStore {
         }
     }
 
-    public static synchronized void setDetail(MailDetail value) {
+    public static void setDetail(MailDetail value) {
         detail = value;
         if (value != null) {
             error = "";
@@ -57,18 +56,18 @@ public final class MailClientStore {
         }
     }
 
-    public static synchronized void setError(String mailId, String message) {
+    public static void setError(String mailId, String message) {
         error = message == null ? "" : message;
         errorMailId = mailId == null ? "" : mailId;
     }
 
-    public static synchronized void clearError() {
+    public static void clearError() {
         error = "";
         errorMailId = "";
     }
 
     /** 客户端发起列表请求时先切到“同步中”，避免首帧显示成空邮箱。 */
-    public static synchronized void markLoading() {
+    public static void markLoading() {
         loading = true;
     }
 
@@ -80,7 +79,7 @@ public final class MailClientStore {
             }
             next.add(summary);
         }
-        summaries = Collections.unmodifiableList(next);
+        summaries = next;
     }
 
     // ================================================================ 读取

@@ -24,50 +24,50 @@ public final class ShopClientStore {
     /** 一页最多包含多少条记录，服务端与客户端共用同一个值，保证分页边界一致。 */
     public static final int PAGE_SIZE = 64;
 
-    private static volatile List<TradeItem> listings = Collections.emptyList();
-    private static volatile List<BuyOrder> buyOrders = Collections.emptyList();
-    private static volatile List<TradeItem> ownListings = Collections.emptyList();
-    private static volatile SystemShopCatalog systemShop = SystemShopCatalog.empty();
-    private static volatile long playerMoney;
+    private static List<TradeItem> listings = Collections.emptyList();
+    private static List<BuyOrder> buyOrders = Collections.emptyList();
+    private static List<TradeItem> ownListings = Collections.emptyList();
+    private static SystemShopCatalog systemShop = SystemShopCatalog.empty();
+    private static long playerMoney;
     /** 是否已经收到过至少一次服务端数据；界面用它区分“还没同步”和“确实是空的”。 */
-    private static volatile boolean synced;
+    private static boolean synced;
     /** 上一批浏览数据是否还有后续页需要请求。 */
-    private static volatile boolean pendingMore;
+    private static boolean pendingMore;
 
     private ShopClientStore() {}
 
     // ================================================================ 写入
 
-    public static synchronized void beginListings(long money, List<TradeItem> firstPage, boolean more) {
-        listings = immutable(firstPage);
+    public static void beginListings(long money, List<TradeItem> firstPage, boolean more) {
+        listings = new ArrayList<>(firstPage);
         playerMoney = money;
         synced = true;
         pendingMore = more;
     }
 
-    public static synchronized void appendListings(List<TradeItem> page, boolean more) {
+    public static void appendListings(List<TradeItem> page, boolean more) {
         List<TradeItem> merged = new ArrayList<>(listings.size() + page.size());
         merged.addAll(listings);
         merged.addAll(page);
-        listings = Collections.unmodifiableList(merged);
+        listings = merged;
         pendingMore = more;
     }
 
-    public static synchronized void setBuyOrders(long money, List<BuyOrder> orders) {
-        buyOrders = Collections.unmodifiableList(new ArrayList<>(orders));
+    public static void setBuyOrders(long money, List<BuyOrder> orders) {
+        buyOrders = new ArrayList<>(orders);
         playerMoney = money;
         synced = true;
         pendingMore = false;
     }
 
-    public static synchronized void setOwnListings(long money, List<TradeItem> own) {
-        ownListings = immutable(own);
+    public static void setOwnListings(long money, List<TradeItem> own) {
+        ownListings = new ArrayList<>(own);
         playerMoney = money;
         synced = true;
         pendingMore = false;
     }
 
-    public static synchronized void setSystemShop(long money, SystemShopCatalog catalog) {
+    public static void setSystemShop(long money, SystemShopCatalog catalog) {
         systemShop = catalog == null ? SystemShopCatalog.empty() : catalog;
         playerMoney = money;
         synced = true;
@@ -75,7 +75,7 @@ public final class ShopClientStore {
     }
 
     /** 单条记录的增量更新：避免服务端每次买卖都重发整个商店。 */
-    public static synchronized void updateListing(UUID id, TradeItem updated) {
+    public static void updateListing(UUID id, TradeItem updated) {
         List<TradeItem> next = new ArrayList<>(listings.size());
         boolean replaced = false;
         for (TradeItem item : listings) {
@@ -91,7 +91,7 @@ public final class ShopClientStore {
         if (!replaced && updated != null) {
             next.add(updated);
         }
-        listings = Collections.unmodifiableList(next);
+        listings = next;
         if (updated == null) {
             ownListings = withoutId(ownListings, id);
         } else {
@@ -99,7 +99,7 @@ public final class ShopClientStore {
         }
     }
 
-    public static synchronized void setPlayerMoney(long money) {
+    public static void setPlayerMoney(long money) {
         playerMoney = money;
     }
 
@@ -173,10 +173,6 @@ public final class ShopClientStore {
         return displayName != null && displayName.toLowerCase().contains(lowerNeedle);
     }
 
-    private static List<TradeItem> immutable(List<TradeItem> source) {
-        return Collections.unmodifiableList(new ArrayList<>(source));
-    }
-
     private static List<TradeItem> withoutId(List<TradeItem> source, UUID id) {
         List<TradeItem> next = new ArrayList<>(source.size());
         for (TradeItem item : source) {
@@ -184,7 +180,7 @@ public final class ShopClientStore {
                 next.add(item);
             }
         }
-        return Collections.unmodifiableList(next);
+        return next;
     }
 
     private static List<TradeItem> withListing(List<TradeItem> source, UUID id, TradeItem updated) {
@@ -201,6 +197,6 @@ public final class ShopClientStore {
         if (!found) {
             next.add(updated);
         }
-        return Collections.unmodifiableList(next);
+        return next;
     }
 }

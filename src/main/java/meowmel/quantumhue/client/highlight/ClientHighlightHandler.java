@@ -23,7 +23,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 中键提醒功能客户端处理器
@@ -35,7 +36,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class ClientHighlightHandler {
 
     // 当前活跃的高亮标记列表
-    private static final CopyOnWriteArrayList<ActiveHighlight> activeHighlights = new CopyOnWriteArrayList<>();
+    private static final List<ActiveHighlight> activeHighlights = new ArrayList<>();
 
     // ========== 输入检测：双击鼠标中键 ==========
 

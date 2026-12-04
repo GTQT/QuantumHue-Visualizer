@@ -30,7 +30,7 @@ public final class TaskService {
     private TaskService() {
     }
 
-    public static synchronized void load(File worldDir) {
+    public static void load(File worldDir) {
         File file = new File(new File(worldDir, "quantumhue"), "tasks.json");
         database = new TaskDatabase(file);
         database.load();
@@ -38,20 +38,20 @@ public final class TaskService {
         database.archiveOld(System.currentTimeMillis(), archiveMs);
     }
 
-    public static synchronized void save() {
+    public static void save() {
         if (database != null) {
             database.save();
         }
     }
 
-    public static synchronized void maybeSave() {
+    public static void maybeSave() {
         if (database != null && database.isDirty()
                 && System.currentTimeMillis() - database.lastSave() > 5000L) {
             database.save();
         }
     }
 
-    public static synchronized void handle(EntityPlayerMP player, TaskActionPacket pkt) {
+    public static void handle(EntityPlayerMP player, TaskActionPacket pkt) {
         if (player == null || pkt == null || database == null) {
             return;
         }
@@ -283,7 +283,7 @@ public final class TaskService {
         broadcast(groupId, task, player.getUniqueID());
     }
 
-    public static synchronized void sendLoginSummary(EntityPlayerMP player) {
+    public static void sendLoginSummary(EntityPlayerMP player) {
         if (player == null || database == null) {
             return;
         }
@@ -292,7 +292,7 @@ public final class TaskService {
         }
     }
 
-    public static synchronized void sendSummary(EntityPlayerMP player, String groupId) {
+    public static void sendSummary(EntityPlayerMP player, String groupId) {
         if (player == null || database == null || groupId == null) {
             return;
         }
@@ -306,7 +306,7 @@ public final class TaskService {
         PacketHandler.sendTo(TaskSyncPacket.summary(groupId, summaries), player);
     }
 
-    public static synchronized void sendSnapshot(EntityPlayerMP player, String groupId) {
+    public static void sendSnapshot(EntityPlayerMP player, String groupId) {
         if (player == null || database == null) {
             return;
         }

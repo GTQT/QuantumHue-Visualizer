@@ -10,11 +10,11 @@ import net.minecraft.world.storage.WorldSavedData;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 邮件系统的服务端存档：
@@ -29,7 +29,7 @@ public class MailDatabase extends WorldSavedData {
 
     private static final String DATA_NAME = "quantumhue_mail_data";
 
-    private final Map<UUID, Set<String>> claimed = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<String>> claimed = new HashMap<>();
 
     public MailDatabase() {
         super(DATA_NAME);
@@ -62,13 +62,13 @@ public class MailDatabase extends WorldSavedData {
     }
 
     public void markClaimed(UUID player, String mailId) {
-        claimed.computeIfAbsent(player, key -> ConcurrentHashMap.newKeySet()).add(mailId);
+        claimed.computeIfAbsent(player, key -> new HashSet<>()).add(mailId);
         markDirty();
     }
 
     public Set<String> claimedOf(UUID player) {
         Set<String> mails = claimed.get(player);
-        return mails == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(mails));
+        return mails == null ? Collections.emptySet() : mails;
     }
 
     // ================================================================ 持久化
@@ -83,10 +83,10 @@ public class MailDatabase extends WorldSavedData {
                 UUID player = UUID.fromString(entry.getString("player"));
                 String mail = entry.getString("mail");
                 if (!mail.isEmpty()) {
-                    claimed.computeIfAbsent(player, key -> ConcurrentHashMap.newKeySet()).add(mail);
+                    claimed.computeIfAbsent(player, key -> new HashSet<>()).add(mail);
                 }
-            } catch (Throwable invalid) {
-                QuantumHue.LOGGER.warn("[Mail] 忽略损坏的领取记录");
+            } catch (IllegalArgumentException invalid) {
+                QuantumHue.LOGGER.warn("[Mail] 忽略损坏的领取记录", invalid);
             }
         }
         QuantumHue.LOGGER.info("[Mail] 加载邮件数据：{} 名玩家", claimed.size());
