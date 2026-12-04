@@ -65,6 +65,17 @@ public final class QuantumHuePageApi {
     }
 
     /**
+     * 添加一个商店分类，图标直接给 {@link ItemStack}：完整保留 NBT（附魔、自定义名、模组数据），
+     * 适合用带 NBT 的物品当分类图标。
+     *
+     * <p>与字符串版共用合并规则：同 id 分类会合并，晚到的图标只补空、不覆盖已有非空图标；
+     * 图标只取数量 1。调用时物品需已完成注册（{@code init} 或更晚阶段）。
+     */
+    public static void addShopCategory(String id, String name, ItemStack icon) {
+        PageConfigs.addCategory(id, name, icon);
+    }
+
+    /**
      * 往指定分类添加一件商品：加载阶段只记录，游戏加载完成时统一构建。
      *
      * <p>{@code categoryId} 对应的分类此刻可以还没被 {@link #addShopCategory} 建出来——会先占位，
@@ -101,8 +112,11 @@ public final class QuantumHuePageApi {
         if (key == null) {
             return; // 物品尚未注册：与字符串重载二选一，避免落进一条空 item
         }
-        ShopConfig.Item item = new ShopConfig.Item(key.toString(), stack.getItemDamage(),
+        ShopConfig.Item item = new ShopConfig.Item(key.toString(), stack.getMetadata(),
                 displayName == null ? "" : displayName, stack.getCount(), price, stock);
+        // 保留完整堆栈（含 NBT）：服务端按原型发放，客户端也按原型展示
+        item.prototype = stack.copy();
+        item.prototype.setCount(1);
         PageConfigs.addItem(categoryId, item);
     }
 
@@ -114,6 +128,43 @@ public final class QuantumHuePageApi {
     /** 添加一条系统出售订单池条目（系统向玩家出售的物品）：加载阶段只记录。 */
     public static void addMarketSellPool(ShopConfig.PoolEntry entry) {
         PageConfigs.addSellPool(entry);
+    }
+
+    /**
+     * 用 {@link ItemStack} 添加一条系统收购条目：保留 meta 与 NBT，适合 GT 这种按 meta 区分的物品。
+     *
+     * <p>{@code minCount}/{@code maxCount} 是每次订单的随机数量区间，{@code price} 是<b>单件</b>基础价
+     * （投放时会再乘 0.8~1.2 的浮动）。堆栈为空或未注册时直接忽略。
+     */
+    public static void addMarketBuyPool(ItemStack stack, int minCount, int maxCount, long price) {
+        ShopConfig.PoolEntry entry = poolEntry(stack, minCount, maxCount, price);
+        if (entry != null) {
+            PageConfigs.addBuyPool(entry);
+        }
+    }
+
+    /** 用 {@link ItemStack} 添加一条系统出售条目，语义同 {@link #addMarketBuyPool(ItemStack, int, int, long)}。 */
+    public static void addMarketSellPool(ItemStack stack, int minCount, int maxCount, long price) {
+        ShopConfig.PoolEntry entry = poolEntry(stack, minCount, maxCount, price);
+        if (entry != null) {
+            PageConfigs.addSellPool(entry);
+        }
+    }
+
+    /** 由堆栈构造订单池条目：注册名/meta 同时写进字符串字段，作为无原型时的回退。 */
+    private static ShopConfig.PoolEntry poolEntry(ItemStack stack, int minCount, int maxCount, long price) {
+        if (stack == null || stack.isEmpty() || stack.getItem() == null) {
+            return null;
+        }
+        ResourceLocation key = stack.getItem().getRegistryName();
+        if (key == null) {
+            return null;
+        }
+        ShopConfig.PoolEntry entry = new ShopConfig.PoolEntry(key.toString(), stack.getMetadata(),
+                minCount, maxCount, price);
+        entry.prototype = stack.copy();
+        entry.prototype.setCount(1);
+        return entry;
     }
 
     /** 当前生效的商店配置：加载完成前是默认空实例，加载完成后为据记录表构建的结果。 */
@@ -143,6 +194,20 @@ public final class QuantumHuePageApi {
         PageConfigs.addLotterySymbol(symbol);
     }
 
+    /**
+     * 便捷重载：用 {@link ItemStack} 作为符号图标（保留 NBT），只赔货币。
+     *
+     * <p>注册后继续修改传入的堆栈不会影响奖池。
+     */
+    public static void addLotterySymbol(String id, String name, ItemStack icon, int weight,
+                                        long win3, long win4, long win5) {
+        LotteryConfig.Symbol symbol = new LotteryConfig.Symbol(id, name, "", 0, weight,
+                LotteryConfig.Payout.of(win3), LotteryConfig.Payout.of(win4),
+                LotteryConfig.Payout.of(win5));
+        symbol.iconStack = copyIcon(icon);
+        PageConfigs.addLotterySymbol(symbol);
+    }
+
     /** 便捷重载：注册一个只赔货币的符号。 */
     public static void addLotterySymbol(String id, String name, String icon, int iconMeta, int weight,
                                         long win3, long win4, long win5) {
@@ -153,7 +218,8 @@ public final class QuantumHuePageApi {
 
     /**
      * 注册一个可切换的额外奖池。{@code id} 用于抽奖请求与文档定位；重复使用同一个 id 会更新该奖池的
-     * 名称/价格。{@code default} 保留给默认奖池，不要用作额外奖池 id。
+     * 名称、图标与价格（空值不覆盖已有内容）。{@code default} 保留给默认奖池，不要用作额外奖池 id：
+     * 这样注册会被忽略并打一条告警。
      * {@code baseSpinCost} 是该奖池每行基础价，抽 1/2/3 行分别扣 1/2/3 倍。
      *
      * <p>额外奖池与默认奖池互不影响；默认奖池的符号仍用无 poolId 的
@@ -169,6 +235,16 @@ public final class QuantumHuePageApi {
         PageConfigs.addLotteryPool(id, name, icon, 0, baseSpinCost);
     }
 
+    /** 便捷重载：奖池图标直接给 {@link ItemStack}（保留 NBT）。 */
+    public static void addLotteryPool(String id, String name, ItemStack icon, long baseSpinCost) {
+        LotteryConfig.Pool pool = new LotteryConfig.Pool();
+        pool.id = id;
+        pool.name = name;
+        pool.baseSpinCost = baseSpinCost;
+        pool.iconStack = copyIcon(icon);
+        PageConfigs.addLotteryPool(pool);
+    }
+
     /** 往指定额外奖池追加一个符号（完整对象重载）。 */
     public static void addLotterySymbol(String poolId, LotteryConfig.Symbol symbol) {
         PageConfigs.addLotterySymbol(poolId, symbol);
@@ -180,6 +256,16 @@ public final class QuantumHuePageApi {
         PageConfigs.addLotterySymbol(poolId, new LotteryConfig.Symbol(id, name, icon, iconMeta,
                 weight, LotteryConfig.Payout.of(win3), LotteryConfig.Payout.of(win4),
                 LotteryConfig.Payout.of(win5)));
+    }
+
+    /** 往指定额外奖池追加一个符号，图标直接给 {@link ItemStack}（保留 NBT）。 */
+    public static void addLotterySymbol(String poolId, String id, String name, ItemStack icon,
+                                        int weight, long win3, long win4, long win5) {
+        LotteryConfig.Symbol symbol = new LotteryConfig.Symbol(id, name, "", 0, weight,
+                LotteryConfig.Payout.of(win3), LotteryConfig.Payout.of(win4),
+                LotteryConfig.Payout.of(win5));
+        symbol.iconStack = copyIcon(icon);
+        PageConfigs.addLotterySymbol(poolId, symbol);
     }
 
     /** 调整指定奖池的每行基础价；传空串或 {@code default} 时作用于默认奖池。 */
@@ -307,5 +393,15 @@ public final class QuantumHuePageApi {
     /** 当前生效的整合包版本配置（完全来自 {@link #registerPackVersion(String)} 的注册值，未注册时为内置默认）。 */
     public static VersionConfig getVersionConfig() {
         return PageConfigs.version();
+    }
+
+    /** 复制一个仅用于图标的堆栈（数量固定 1）；空堆栈返回 {@code null}。 */
+    private static ItemStack copyIcon(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.getItem() == null) {
+            return null;
+        }
+        ItemStack copy = stack.copy();
+        copy.setCount(1);
+        return copy;
     }
 }

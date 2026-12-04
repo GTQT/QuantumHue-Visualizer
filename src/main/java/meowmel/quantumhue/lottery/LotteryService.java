@@ -65,7 +65,12 @@ public final class LotteryService {
         }
         LotteryCatalog.Pool pool = catalog.pool(poolId);
         if (pool == null) {
-            return new LotterySnapshot(catalog, money, null, "", "奖池不存在");
+            // 默认奖池为空时 catalog 里没有它，空 id / "default" 要明确报“尚未配置”，
+            // 而不是含糊的“奖池不存在”，更不能去抽第一个额外奖池。
+            boolean defaultRequested = poolId == null || poolId.trim().isEmpty()
+                    || "default".equalsIgnoreCase(poolId.trim());
+            return new LotterySnapshot(catalog, money, null, "",
+                    defaultRequested ? "默认奖池尚未配置" : "奖池不存在");
         }
         if (!pool.enabled()) {
             return new LotterySnapshot(catalog, money, null, "", "该奖池暂未开放");
@@ -80,7 +85,6 @@ public final class LotteryService {
         if (last != null && now - last < SPIN_COOLDOWN_MS) {
             return new LotterySnapshot(catalog, money, null, "", "操作太快，请稍后再试");
         }
-        LAST_SPIN.put(playerId, now);
 
         long cost = pool.spinCost(safeRows);
         if (money < cost) {
@@ -98,11 +102,29 @@ public final class LotteryService {
         if (!EconomyBridge.set(player, balance)) {
             return new LotterySnapshot(catalog, money, null, "", "扣款失败，请稍后再试");
         }
+        // 冷却只在真正结算成功后记录，余额不足/扣款失败不应白吃一次限流；同时顺手清掉过期记录。
+        LAST_SPIN.put(playerId, now);
+        pruneCooldowns(now);
 
         for (Award award : draw.awards) {
             ShopDelivery.give(player, award.prototype, award.count);
         }
         return new LotterySnapshot(catalog, balance, draw.result, "", "");
+    }
+
+    /** 玩家登出时清理其冷却记录，避免按 UUID 的表随开服时间无界增长。 */
+    public static void forget(UUID playerId) {
+        if (playerId != null) {
+            LAST_SPIN.remove(playerId);
+        }
+    }
+
+    /** 冷却只有 350ms，超过一分钟的记录一定是离线玩家残留；表过大时才扫描，平时零开销。 */
+    private static void pruneCooldowns(long now) {
+        if (LAST_SPIN.size() <= 512) {
+            return;
+        }
+        LAST_SPIN.entrySet().removeIf(entry -> now - entry.getValue() > 60_000L);
     }
 
     // ================================================================ 抽奖与结算
@@ -175,15 +197,11 @@ public final class LotteryService {
     }
 
     private static ItemStack resolveItem(LotteryConfig.Reward reward) {
-        if (reward == null || reward.item == null || reward.item.trim().isEmpty()) {
+        if (reward == null) {
             return ItemStack.EMPTY;
         }
-        try {
-            Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(reward.item.trim()));
-            return item == null ? ItemStack.EMPTY : new ItemStack(item, 1, Math.max(0, reward.meta));
-        } catch (Exception invalid) {
-            return ItemStack.EMPTY;
-        }
+        // 原型优先：直接复制，完整保留 NBT（附魔、自定义名、模组数据）
+        return reward.resolve();
     }
 
     private static long saturatingAdd(long left, long right) {

@@ -71,22 +71,29 @@ remote/
 ```java
 // 建分类（同 id 会合并；name/icon 只补空、不覆盖已有非空值）
 QuantumHuePageApi.addShopCategory("building", "建筑方块", "minecraft:stone");
+// 图标也可以直接给 ItemStack（完整保留 NBT，适合附魔书/自定义名物品）
+QuantumHuePageApi.addShopCategory("industry", "工业材料", new ItemStack(Items.IRON_INGOT));
 // 往分类加商品：物品注册名、meta、显示名覆盖（留空用物品自身名字）、每份数量、每份单价、库存（-1 无限）
 QuantumHuePageApi.addShopItem("building", "minecraft:stone", 0, "", 64, 16, -1);
 // 别的模组也能往同一个 building 分类里补货，不用管谁先加载
 QuantumHuePageApi.addShopItem("building", "minecraft:planks", 0, "", 64, 16, -1);
-// 嫌 item+meta 麻烦？直接丢一个 ItemStack：注册名/meta/每份数量都从堆栈里取
+// 嫌 item+meta 麻烦？直接丢一个 ItemStack：注册名/meta/每份数量都从堆栈里取，NBT 一并保留
 ItemStack torch = new ItemStack(Blocks.TORCH, 64);
 QuantumHuePageApi.addShopItem("utility", torch, 8, -1);
 // 系统订单池：收购池（从玩家手里回收）与出售池（向玩家投放）
 QuantumHuePageApi.addMarketBuyPool(new ShopConfig.PoolEntry("minecraft:cobblestone", 0, 16, 64, 1));
 QuantumHuePageApi.addMarketSellPool(new ShopConfig.PoolEntry("minecraft:torch", 0, 16, 64, 1));
+// 订单池也支持 ItemStack：保留 meta/NBT，适合 GT 这种按 meta 区分的物品
+QuantumHuePageApi.addMarketBuyPool(new ItemStack(Blocks.NETHERRACK), 16, 64, 1);
+QuantumHuePageApi.addMarketSellPool(new ItemStack(Items.DIAMOND), 4, 16, 50);
 ```
 
 市场节奏参数（上架/订单存活小时、投放间隔与种类数）与货币名不在这里配置，保持 QuantumHue 默认商店实例里的值。
 
 - 商品/分类 `id` 留空会在构建时自动生成（分类为 `category`、商品为 `物品注册名#meta`），越界值会被夹到合法区间；同一个分类 id 的多条 `addShopCategory` / `addShopItem` 会合并到一条货架；
 - `Item` 构造参数依次为：物品注册名、meta、显示名覆盖（留空用物品自身名字）、每份数量、每份单价、库存份数（`-1` 为无限，有限库存会写进存档）；
+- `ItemStack` 版本的分类图标/商品会保留完整 NBT（附魔、自定义名、模组数据），服务端按原型发放、客户端按原型展示；物品需在 `init` 或更晚阶段注册后再调用；
+- 订单池的 `ItemStack` 重载语义与字符串版一致：`minCount`/`maxCount` 是每次订单的随机数量区间，`price` 是单件基础价（投放时再乘 `0.8~1.2`）；堆栈的注册名/meta/NBT 会原样带进订单；
 - 系统商店的货架由**服务端**按配置 + 已售记录重建后同步给客户端，所以独立服务端上以服务端注册的配置为准。已售份数保存在 `quantumhue_shop_data`（`WorldSavedData`）里，重启不会补货。
 
 ### 整合包版本
@@ -324,12 +331,19 @@ QuantumHuePageApi.addLotterySymbol(diamond);
 // 便捷重载：只赔货币
 QuantumHuePageApi.addLotterySymbol("coal", "煤炭", "minecraft:coal", 0, 30, 300, 3000, 30000);
 
+// 图标也可以直接给 ItemStack（保留 NBT）
+QuantumHuePageApi.addLotterySymbol("gem", "宝石", new ItemStack(Items.DIAMOND), 10, 300, 3000, 30000);
+// 奖品同样支持 ItemStack：附魔、自定义名等 NBT 原样发放
+LotteryConfig.Payout.of(5000).withItem(new ItemStack(Items.DIAMOND_SWORD));
+
 // 每行基础价：抽 1/2/3 行分别扣 100/200/300
 QuantumHuePageApi.setLotteryCosts(100);
 QuantumHuePageApi.setLotteryEnabled(true);
 
 // 额外奖池：id、显示名、图标、图标 meta、每行基础价
 QuantumHuePageApi.addLotteryPool("vip", "VIP 奖池", "minecraft:diamond_block", 0, 500);
+// 或者用 ItemStack 当奖池图标
+QuantumHuePageApi.addLotteryPool("vip2", "VIP 奖池 2", new ItemStack(Blocks.DIAMOND_BLOCK), 1000);
 QuantumHuePageApi.addLotterySymbol("vip", diamond); // 也可用带 poolId 的便捷重载
 QuantumHuePageApi.addLotterySymbol("vip", "vip_coal", "煤炭", "minecraft:coal", 0, 30, 500, 5000, 50000);
 QuantumHuePageApi.setLotteryCosts("vip", 500);       // 该池抽 1/2/3 行分别扣 500/1000/1500
@@ -346,10 +360,13 @@ LotteryConfig current = QuantumHuePageApi.getLotteryConfig();
 ```
 
 - `weight` 必须大于 0，构建时会夹到 `1..100000`；同一奖池内 `id` 重复会自动加后缀；
-- 额外奖池 id 留空会自动生成 `pool_N`，`default` 保留给默认奖池；最多 16 个额外奖池，每池最多 128 个符号；
+- 额外奖池 id 留空会自动生成 `pool_N`，`default` 保留给默认奖池；传 `default` 建额外奖池会被忽略并打警告；
+  同一 id 重复注册时，名称、图标与价格以最后一次非空注册为准；最多 16 个额外奖池，每池最多 128 个符号；
+- 空 poolId 与 `default` 都表示默认奖池；默认奖池没有符号时不会拿第一个额外奖池顶替，
+  而是返回「默认奖池尚未配置」；
 - 奖池缺少名称时自动补「奖池 N」，缺少图标时用箱子；负数价格会被夹到 0；
 - `Payout` 的 `money` 为 0 且没有有效物品时视为该档无奖励；
-- 物品注册名写错时只跳过该物品并打警告，不影响同档货币；
+- 物品注册名写错时只跳过该物品并打警告，不影响同档货币；直接给 `ItemStack` 的奖品保留 NBT；
 - 客户端只收到解析好的图标、权重与赔率文本，结果完全由服务端抽取，客户端不参与结算。
 
 ### 默认奖池

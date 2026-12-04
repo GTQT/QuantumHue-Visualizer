@@ -149,6 +149,12 @@ public class SystemShopScheduler {
     }
 
     private ItemStack resolve(ShopConfig.PoolEntry entry) {
+        // 原型优先：堆栈能带上 GT 的 meta/NBT，字符串只有在没有原型时才用。
+        if (entry.prototype != null && !entry.prototype.isEmpty()) {
+            ItemStack prototype = entry.prototype.copy();
+            prototype.setCount(1);
+            return prototype;
+        }
         try {
             ResourceLocation key = new ResourceLocation(entry.item.trim());
             Item item = ForgeRegistries.ITEMS.getValue(key);

@@ -19,6 +19,7 @@ import meowmel.quantumhue.igi.IGI;
 import meowmel.quantumhue.igi.IGIInit;
 import meowmel.quantumhue.igi.HudRenderer;
 import meowmel.quantumhue.igi.ThaumcraftAuraUpdater;
+import meowmel.quantumhue.lottery.LotteryEvents;
 import meowmel.quantumhue.mail.MailEvents;
 import meowmel.quantumhue.mail.MailService;
 import meowmel.quantumhue.market.ShopEvents;
@@ -156,6 +157,8 @@ public class QuantumHue {
         MinecraftForge.EVENT_BUS.register(new TaskEvents());
         // 商店 / 公告的服务端部分：订单投放、过期清理、登录结算
         MinecraftForge.EVENT_BUS.register(new ShopEvents());
+        // 抽奖的服务端部分：玩家登出时清理冷却记录
+        MinecraftForge.EVENT_BUS.register(new LotteryEvents());
         // 邮件系统的服务端部分：远程拉取、领取校验
         MinecraftForge.EVENT_BUS.register(new MailEvents());
         // 模拟交易终端：行情推进、保护单/强平检查、登录补发

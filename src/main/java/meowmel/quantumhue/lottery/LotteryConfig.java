@@ -3,6 +3,9 @@ package meowmel.quantumhue.lottery;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+
 /**
  * 抽奖（老虎机）的服务端权威配置。
  *
@@ -68,20 +71,26 @@ public class LotteryConfig {
         return result;
     }
 
-    /** 按 id 找奖池；空 id 指默认奖池，找不到返回 {@code null}。 */
+    /**
+     * 按 id 找奖池；空 id 与 {@code default} 都指默认奖池，找不到返回 {@code null}。
+     *
+     * <p>默认奖池没有符号时它不会出现在 {@link #resolvedPools()} 里，但这里仍返回那个空的默认奖池：
+     * 空 id 必须稳定地指向默认池，不能退化成列表里的第一个额外奖池，否则调用方传空 id 会静默抽到别的池子。
+     */
     public Pool pool(String id) {
-        if (id == null || id.trim().isEmpty()) {
+        String key = id == null ? "" : id.trim();
+        if (key.isEmpty() || "default".equalsIgnoreCase(key)) {
             return defaultPool();
         }
         for (Pool pool : resolvedPools()) {
-            if (id.trim().equals(pool.id)) {
+            if (key.equals(pool.id)) {
                 return pool;
             }
         }
         return null;
     }
 
-    /** 默认奖池 id；没有任何奖池时返回空串。 */
+    /** 首个可展示奖池的 id（默认奖池有内容时就是 {@code default}）；没有任何奖池时返回空串。 */
     public String defaultPoolId() {
         List<Pool> resolved = resolvedPools();
         return resolved.isEmpty() ? "" : resolved.get(0).id;
@@ -114,6 +123,8 @@ public class LotteryConfig {
         public String name = "";
         public String icon = "minecraft:chest";
         public int iconMeta;
+        /** 可选的图标堆栈（含 NBT）；非空时优先于 {@link #icon}/{@link #iconMeta}。 */
+        public ItemStack iconStack;
         public boolean enabled = true;
         public long baseSpinCost = 100L;
         public List<Symbol> symbols = new ArrayList<>();
@@ -143,6 +154,7 @@ public class LotteryConfig {
 
         public Pool copy() {
             Pool copy = new Pool(id, name, icon, iconMeta, baseSpinCost, new ArrayList<>());
+            copy.iconStack = iconStack == null ? null : iconStack.copy();
             copy.enabled = enabled;
             if (symbols != null) {
                 for (Symbol symbol : symbols) {
@@ -161,6 +173,8 @@ public class LotteryConfig {
         public String name = "";
         public String icon = "";
         public int iconMeta;
+        /** 可选的图标堆栈（含 NBT）；非空时优先于 {@link #icon}/{@link #iconMeta}。 */
+        public ItemStack iconStack;
         /** 相对权重，必须大于 0；构建时会被夹到 1..100000。 */
         public int weight = 1;
         public Payout three;
@@ -205,6 +219,7 @@ public class LotteryConfig {
                     three == null ? null : three.copy(),
                     four == null ? null : four.copy(),
                     five == null ? null : five.copy());
+            copy.iconStack = iconStack == null ? null : iconStack.copy();
             return copy;
         }
     }
@@ -233,6 +248,18 @@ public class LotteryConfig {
             return this;
         }
 
+        /** 追加一项物品奖励，直接给堆栈：完整保留 NBT（附魔、自定义名、模组数据）。 */
+        public Payout withItem(ItemStack stack) {
+            Reward reward = new Reward(stack);
+            if (reward.isConfigured()) {
+                if (items == null) {
+                    items = new ArrayList<>();
+                }
+                items.add(reward);
+            }
+            return this;
+        }
+
         public Payout copy() {
             Payout copy = new Payout(money);
             if (items != null) {
@@ -255,6 +282,8 @@ public class LotteryConfig {
         public String item = "";
         public int meta;
         public int count = 1;
+        /** 可选的原型堆栈（含 NBT）；非空时优先于 {@link #item}/{@link #meta}。 */
+        public ItemStack prototype;
 
         public Reward() {}
 
@@ -264,8 +293,46 @@ public class LotteryConfig {
             this.count = count;
         }
 
+        /** 用堆栈创建奖励；堆栈的注册名/meta 会同时写进字符串字段，作为无原型时的回退。 */
+        public Reward(ItemStack stack) {
+            if (stack != null && !stack.isEmpty() && stack.getItem() != null) {
+                this.prototype = stack.copy();
+                this.prototype.setCount(1);
+                ResourceLocation key = stack.getItem().getRegistryName();
+                if (key != null) {
+                    this.item = key.toString();
+                    this.meta = stack.getMetadata();
+                }
+                this.count = Math.max(1, stack.getCount());
+            }
+        }
+
+        public boolean isConfigured() {
+            return (prototype != null && !prototype.isEmpty()) || (item != null && !item.trim().isEmpty());
+        }
+
+        /** 解析成可发放的堆栈：优先复制原型（保留 NBT），否则按注册名 + meta 新建。 */
+        public ItemStack resolve() {
+            if (prototype != null && !prototype.isEmpty()) {
+                return prototype.copy();
+            }
+            if (item == null || item.trim().isEmpty()) {
+                return ItemStack.EMPTY;
+            }
+            try {
+                net.minecraft.item.Item registered = net.minecraftforge.fml.common.registry.ForgeRegistries.ITEMS
+                        .getValue(new ResourceLocation(item.trim()));
+                return registered == null ? ItemStack.EMPTY
+                        : new ItemStack(registered, 1, Math.max(0, meta));
+            } catch (Throwable invalid) {
+                return ItemStack.EMPTY;
+            }
+        }
+
         public Reward copy() {
-            return new Reward(item, meta, count);
+            Reward copy = new Reward(item, meta, count);
+            copy.prototype = prototype == null ? null : prototype.copy();
+            return copy;
         }
     }
 }

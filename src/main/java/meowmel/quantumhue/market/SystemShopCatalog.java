@@ -123,9 +123,18 @@ public final class SystemShopCatalog {
         List<Category> categories = new ArrayList<>();
         for (ShopConfig.Category categoryConfig : config.categories) {
             List<Entry> entries = new ArrayList<>();
-            ItemStack icon = resolve(categoryConfig.icon, categoryConfig.iconMeta, 1);
+            ItemStack icon = categoryConfig.iconStack == null
+                    ? ItemStack.EMPTY : categoryConfig.iconStack.copy();
+            if (icon.isEmpty()) {
+                icon = resolve(categoryConfig.icon, categoryConfig.iconMeta, 1);
+            } else {
+                icon.setCount(1);
+            }
             for (ShopConfig.Item item : categoryConfig.items) {
-                ItemStack stack = resolve(item.item, item.meta, 1);
+                ItemStack stack = item.prototype == null ? ItemStack.EMPTY : item.prototype.copy();
+                if (stack.isEmpty()) {
+                    stack = resolve(item.item, item.meta, 1);
+                }
                 if (stack.isEmpty()) {
                     QuantumHue.LOGGER.warn("[Shop] 系统商店配置里有未知物品: {}:{}", item.item, item.meta);
                     continue;

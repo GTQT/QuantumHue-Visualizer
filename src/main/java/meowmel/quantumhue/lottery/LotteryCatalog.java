@@ -114,7 +114,8 @@ public final class LotteryCatalog {
                 continue;
             }
             List<Symbol> symbols = buildSymbols(pool.symbols);
-            ItemStack icon = resolveIcon(pool.icon, pool.iconMeta);
+            ItemStack icon = pool.iconStack == null || pool.iconStack.isEmpty()
+                    ? resolveIcon(pool.icon, pool.iconMeta) : pool.iconStack.copy();
             String name = pool.name == null || pool.name.trim().isEmpty()
                     ? (icon.isEmpty() ? pool.id : icon.getDisplayName())
                     : pool.name.trim();
@@ -150,7 +151,8 @@ public final class LotteryCatalog {
             if (symbol == null) {
                 continue;
             }
-            ItemStack icon = resolveIcon(symbol.icon, symbol.iconMeta);
+            ItemStack icon = symbol.iconStack == null || symbol.iconStack.isEmpty()
+                    ? resolveIcon(symbol.icon, symbol.iconMeta) : symbol.iconStack.copy();
             String name = symbol.name == null || symbol.name.trim().isEmpty()
                     ? (icon.isEmpty() ? symbol.id : icon.getDisplayName())
                     : symbol.name.trim();
@@ -175,23 +177,31 @@ public final class LotteryCatalog {
         return pools;
     }
 
-    /** 按 id 找奖池；空 id 指默认奖池，找不到返回 {@code null}。 */
+    /**
+     * 按 id 找奖池；空 id 与 {@code default} 都指默认奖池，找不到返回 {@code null}。
+     *
+     * <p>默认奖池为空时它不会出现在 {@link #pools()} 里，此时这两个写法都返回 {@code null}，
+     * 不会回退成列表里的第一个额外奖池。
+     */
     public Pool pool(String id) {
-        if (id == null || id.trim().isEmpty()) {
+        String key = id == null ? "" : id.trim();
+        if (key.isEmpty() || "default".equalsIgnoreCase(key)) {
             return defaultPool();
         }
         for (Pool pool : pools) {
-            if (id.trim().equals(pool.id)) {
+            if (key.equals(pool.id)) {
                 return pool;
             }
         }
         return null;
     }
 
+    /** 默认奖池；默认奖池为空（未注册符号）时返回 {@code null}，不会拿额外奖池顶替。 */
     public Pool defaultPool() {
-        return pools.isEmpty() ? null : pools.get(0);
+        return !pools.isEmpty() && "default".equals(pools.get(0).id) ? pools.get(0) : null;
     }
 
+    /** 首个可展示奖池的 id（客户端初始选中项）；没有任何奖池时返回空串。 */
     public String defaultPoolId() {
         return defaultPoolId;
     }
@@ -287,8 +297,9 @@ public final class LotteryCatalog {
                 if (reward == null || reward.item == null || reward.item.trim().isEmpty()) {
                     continue;
                 }
-                ItemStack stack = resolveIcon(reward.item, reward.meta);
-                String itemName = stack.isEmpty() ? reward.item : stack.getDisplayName();
+                ItemStack stack = reward.resolve();
+                String itemName = stack.isEmpty()
+                        ? (reward.item == null ? "?" : reward.item) : stack.getDisplayName();
                 if (line.length() > 0) {
                     line.append(" §8+ ");
                 }

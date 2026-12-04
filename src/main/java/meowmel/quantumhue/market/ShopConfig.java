@@ -1,5 +1,7 @@
 package meowmel.quantumhue.market;
 
+import net.minecraft.item.ItemStack;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -59,6 +61,8 @@ public class ShopConfig {
         public int minCount = 1;
         public int maxCount = 1;
         public long price = 1;
+        /** 可选的原型堆栈（含 NBT）；非空时优先于 {@link #item}/{@link #meta}，订单按它发单。 */
+        public ItemStack prototype;
 
         public PoolEntry() {}
 
@@ -89,6 +93,8 @@ public class ShopConfig {
         /** 分类图标的物品注册名，留空则使用该分类第一件商品。 */
         public String icon = "";
         public int iconMeta = 0;
+        /** 可选的图标堆栈（含 NBT）；非空时优先于 {@link #icon}/{@link #iconMeta}。 */
+        public ItemStack iconStack;
         public List<Item> items = new ArrayList<>();
 
         public Category() {}
@@ -114,6 +120,8 @@ public class ShopConfig {
         public long price = 1;
         /** 库存（份），-1 为无限。 */
         public int stock = -1;
+        /** 可选的原型堆栈（含 NBT）；非空时优先于 {@link #item}/{@link #meta}。 */
+        public ItemStack prototype;
 
         public Item() {}
 

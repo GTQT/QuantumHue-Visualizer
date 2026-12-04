@@ -1,6 +1,7 @@
 package meowmel.quantumhue.config;
 
 import com.meowmel.quantumhue.Tags;
+import meowmel.quantumhue.QuantumHue;
 import meowmel.quantumhue.checkin.CheckinConfig;
 import meowmel.quantumhue.lottery.LotteryConfig;
 import meowmel.quantumhue.mail.MailConfig;
@@ -9,6 +10,8 @@ import meowmel.quantumhue.market.ShopConfig;
 import meowmel.quantumhue.notice.RemoteTextFetcher;
 import meowmel.quantumhue.notice.VersionConfig;
 import meowmel.quantumhue.notice.VersionState;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -156,6 +159,43 @@ public final class PageConfigs {
     }
 
     /**
+     * 记录一个商店分类，图标直接给 {@link ItemStack}（完整保留 NBT，例如附魔书、带自定义名的物品）。
+     *
+     * <p>与字符串版共用同一套合并规则：晚到的图标只补空，不覆盖已有非空图标；图标堆栈只取数量 1，
+     * 注册时的堆栈会被复制，之后修改原堆栈不影响生效配置。
+     */
+    public static void addCategory(String id, String name, ItemStack icon) {
+        CategorySlot slot = slotFor(id);
+        if (!isBlank(name)) {
+            slot.name = name.trim();
+        }
+        if (slot.icon.isEmpty() && slot.iconStack == null) {
+            ItemStack copy = copyIcon(icon);
+            if (copy != null) {
+                slot.iconStack = copy;
+                ResourceLocation key = copy.getItem().getRegistryName();
+                if (key != null) {
+                    slot.icon = key.toString();
+                    slot.iconMeta = copy.getMetadata();
+                }
+            }
+        }
+        if (shopBuilt) {
+            buildShopFromRegistry();
+        }
+    }
+
+    /** 复制一个仅用于图标的堆栈（数量固定 1）；空堆栈返回 {@code null}。 */
+    private static ItemStack copyIcon(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || stack.getItem() == null) {
+            return null;
+        }
+        ItemStack copy = stack.copy();
+        copy.setCount(1);
+        return copy;
+    }
+
+    /**
      * 记录一件商品，归入 {@code categoryId} 对应分类：加载阶段只进记录表。
      * 分类此刻还不存在也没关系，先占位，稍后由其它模组的 {@link #addCategory} 补全，构建时按 id 归并。
      */
@@ -207,11 +247,18 @@ public final class PageConfigs {
 
     /**
      * 记录一个额外奖池。奖池 id 用于网络与存档里定位；{@code default} 保留给默认奖池，
-     * 额外奖池不要使用。名称/图标只补空，价格与开关以最后一次注册为准。
+     * 传 {@code default} 会被忽略并打告警。
+     *
+     * <p>同一 id 重复注册时，名称/图标/价格都以最后一次非空注册为准（与
+     * {@link #addLotteryPool(LotteryConfig.Pool)} 保持一致），空值不覆盖已有内容。
      */
     public static void addLotteryPool(String id, String name, String icon,
                                                    int iconMeta, long baseSpinCost) {
         String key = id == null ? "" : id.trim();
+        if ("default".equalsIgnoreCase(key)) {
+            QuantumHue.LOGGER.warn("[Lottery] 额外奖池 id \"default\" 为默认奖池保留，已忽略该注册");
+            return;
+        }
         if (key.isEmpty()) {
             int suffix = pendingLotteryPools.size() + 1;
             do {
@@ -226,13 +273,63 @@ public final class PageConfigs {
         if (!isBlank(name)) {
             slot.name = name.trim();
         }
-        if (!isBlank(icon)) {
-            slot.icon = icon.trim();
-            slot.iconMeta = Math.max(0, iconMeta);
-        }
+        applyPoolIcon(slot, null, icon, iconMeta);
         slot.baseSpinCost = clamp(baseSpinCost, 0L, MAX_MONEY);
         if (shopBuilt) {
             buildShopFromRegistry();
+        }
+    }
+
+    /** 记录一个额外奖池（完整对象重载，支持带 NBT 的图标堆栈）。 */
+    public static void addLotteryPool(LotteryConfig.Pool pool) {
+        if (pool == null) {
+            return;
+        }
+        String key = pool.id == null ? "" : pool.id.trim();
+        if ("default".equalsIgnoreCase(key)) {
+            QuantumHue.LOGGER.warn("[Lottery] 额外奖池 id \"default\" 为默认奖池保留，已忽略该注册");
+            return;
+        }
+        if (key.isEmpty()) {
+            int suffix = pendingLotteryPools.size() + 1;
+            do {
+                key = "pool_" + suffix++;
+            } while (pendingLotteryPools.containsKey(key));
+        }
+        LotteryPoolSlot slot = pendingLotteryPools.get(key);
+        if (slot == null) {
+            slot = new LotteryPoolSlot();
+            pendingLotteryPools.put(key, slot);
+        }
+        if (!isBlank(pool.name)) {
+            slot.name = pool.name.trim();
+        }
+        applyPoolIcon(slot, pool.iconStack, pool.icon, pool.iconMeta);
+        slot.baseSpinCost = clamp(pool.baseSpinCost, 0L, MAX_MONEY);
+        if (shopBuilt) {
+            buildShopFromRegistry();
+        }
+    }
+
+    /**
+     * 把一次注册里的奖池图标落到槽位：非空 {@link ItemStack} 优先，其次非空注册名；
+     * 两者都空时保留原图标。后到的图标会覆盖先前的，与「同一 id 以最后一次注册为准」一致。
+     */
+    private static void applyPoolIcon(LotteryPoolSlot slot, ItemStack stack, String icon, int iconMeta) {
+        ItemStack copy = copyIcon(stack);
+        if (copy != null) {
+            slot.iconStack = copy;
+            ResourceLocation location = copy.getItem().getRegistryName();
+            if (location != null) {
+                slot.icon = location.toString();
+                slot.iconMeta = copy.getMetadata();
+            }
+            return;
+        }
+        if (!isBlank(icon)) {
+            slot.iconStack = null;
+            slot.icon = icon.trim();
+            slot.iconMeta = Math.max(0, iconMeta);
         }
     }
 
@@ -405,6 +502,7 @@ public final class PageConfigs {
             CategorySlot slot = entry.getValue();
             ShopConfig.Category category = new ShopConfig.Category(entry.getKey(), slot.name, slot.icon);
             category.iconMeta = slot.iconMeta;
+            category.iconStack = slot.iconStack == null ? null : slot.iconStack.copy();
             category.items.addAll(slot.items);
             config.systemShop.categories.add(category);
         }
@@ -444,6 +542,7 @@ public final class PageConfigs {
             pool.name = slot.name;
             pool.icon = slot.icon;
             pool.iconMeta = slot.iconMeta;
+            pool.iconStack = slot.iconStack == null ? null : slot.iconStack.copy();
             pool.enabled = slot.enabled;
             pool.baseSpinCost = slot.baseSpinCost;
             pool.symbols = new ArrayList<>();
@@ -523,6 +622,7 @@ public final class PageConfigs {
         String name = "";
         String icon = "";
         int iconMeta = 0;
+        ItemStack iconStack;
         final List<ShopConfig.Item> items = new ArrayList<>();
     }
 
@@ -531,6 +631,7 @@ public final class PageConfigs {
         String name = "";
         String icon = "minecraft:chest";
         int iconMeta;
+        ItemStack iconStack;
         boolean enabled = true;
         long baseSpinCost = 100L;
         final List<LotteryConfig.Symbol> symbols = new ArrayList<>();
@@ -612,6 +713,7 @@ public final class PageConfigs {
                 } else {
                     pool.name = pool.name.trim();
                 }
+                applyIconStack(pool);
                 pool.icon = isBlank(pool.icon) ? "minecraft:chest" : pool.icon.trim();
                 pool.iconMeta = Math.max(0, pool.iconMeta);
                 pool.baseSpinCost = clamp(pool.baseSpinCost, 0L, MAX_MONEY);
@@ -636,6 +738,7 @@ public final class PageConfigs {
                     continue;
                 }
                 index++;
+                applyIconStack(symbol);
                 symbol.icon = symbol.icon == null ? "" : symbol.icon.trim();
                 symbol.iconMeta = Math.max(0, symbol.iconMeta);
                 String fallback = isBlank(symbol.icon)
@@ -666,7 +769,17 @@ public final class PageConfigs {
         List<LotteryConfig.Reward> items = new ArrayList<>();
         if (payout.items != null) {
             for (LotteryConfig.Reward reward : payout.items) {
-                if (reward == null || isBlank(reward.item)) {
+                if (reward == null) {
+                    continue;
+                }
+                if (reward.prototype != null && !reward.prototype.isEmpty()) {
+                    ResourceLocation key = reward.prototype.getItem().getRegistryName();
+                    if (key != null) {
+                        reward.item = key.toString();
+                        reward.meta = reward.prototype.getMetadata();
+                    }
+                }
+                if (isBlank(reward.item)) {
                     continue;
                 }
                 reward.item = reward.item.trim();
@@ -688,7 +801,20 @@ public final class PageConfigs {
             return result;
         }
         for (ShopConfig.PoolEntry entry : pool) {
-            if (entry == null || isBlank(entry.item)) {
+            if (entry == null) {
+                continue;
+            }
+            // 原型优先：GT 的 meta 物品/工具只有堆栈能完整描述，字符串只作为回退。
+            if (entry.prototype != null && !entry.prototype.isEmpty()
+                    && entry.prototype.getItem() != null) {
+                ResourceLocation key = entry.prototype.getItem().getRegistryName();
+                if (key != null) {
+                    entry.item = key.toString();
+                    entry.meta = entry.prototype.getMetadata();
+                }
+                entry.prototype.setCount(1);
+            }
+            if (isBlank(entry.item)) {
                 continue;
             }
             entry.minCount = clamp(entry.minCount, 1, 64);
@@ -713,6 +839,7 @@ public final class PageConfigs {
                 category.name = "分类 " + (result.size() + 1);
             }
             category.id = uniqueId(categoryIds, category.id, "category");
+            applyIconStack(category);
             category.items = normalizeItems(category.items);
             result.add(category);
         }
@@ -726,7 +853,17 @@ public final class PageConfigs {
         }
         Set<String> ids = new HashSet<>();
         for (ShopConfig.Item item : items) {
-            if (item == null || isBlank(item.item)) {
+            if (item == null) {
+                continue;
+            }
+            if (item.prototype != null && !item.prototype.isEmpty()) {
+                ResourceLocation key = item.prototype.getItem().getRegistryName();
+                if (key != null) {
+                    item.item = key.toString();
+                    item.meta = item.prototype.getMetadata();
+                }
+            }
+            if (isBlank(item.item)) {
                 continue;
             }
             item.meta = Math.max(0, item.meta);
@@ -749,6 +886,52 @@ public final class PageConfigs {
     }
 
     // ================================================================ 小工具
+
+    /** 有图标堆栈时，用它补齐/覆盖字符串图标与 meta，保证服务端解析与客户端展示一致。 */
+    private static void applyIconStack(ShopConfig.Category category) {
+        if (category.iconStack == null || category.iconStack.isEmpty()) {
+            category.iconStack = null;
+            return;
+        }
+        ResourceLocation key = category.iconStack.getItem().getRegistryName();
+        if (key == null) {
+            category.iconStack = null;
+            return;
+        }
+        category.iconStack.setCount(1);
+        category.icon = key.toString();
+        category.iconMeta = category.iconStack.getMetadata();
+    }
+
+    private static void applyIconStack(LotteryConfig.Pool pool) {
+        if (pool.iconStack == null || pool.iconStack.isEmpty()) {
+            pool.iconStack = null;
+            return;
+        }
+        ResourceLocation key = pool.iconStack.getItem().getRegistryName();
+        if (key == null) {
+            pool.iconStack = null;
+            return;
+        }
+        pool.iconStack.setCount(1);
+        pool.icon = key.toString();
+        pool.iconMeta = pool.iconStack.getMetadata();
+    }
+
+    private static void applyIconStack(LotteryConfig.Symbol symbol) {
+        if (symbol.iconStack == null || symbol.iconStack.isEmpty()) {
+            symbol.iconStack = null;
+            return;
+        }
+        ResourceLocation key = symbol.iconStack.getItem().getRegistryName();
+        if (key == null) {
+            symbol.iconStack = null;
+            return;
+        }
+        symbol.iconStack.setCount(1);
+        symbol.icon = key.toString();
+        symbol.iconMeta = symbol.iconStack.getMetadata();
+    }
 
     private static String uniqueId(Set<String> used, String candidate, String fallback) {
         String base = candidate;
