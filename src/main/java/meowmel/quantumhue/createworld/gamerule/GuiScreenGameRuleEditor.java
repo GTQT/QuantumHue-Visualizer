@@ -122,52 +122,43 @@ public class GuiScreenGameRuleEditor extends GuiScreen {
                 double doubleValue = 0.0;
                 try {
                     intValue = Integer.parseInt(value);
-                } catch (Exception ignored) {
+                } catch (NumberFormatException ignored) {
                 }
                 try {
                     doubleValue = Double.parseDouble(value);
-                } catch (Exception ignored) {
+                } catch (NumberFormatException ignored) {
                 }
                 defaultsFromMonitor.put(key, new GameRuleMonitorNSetter.GameruleValue(value, isBoolean, intValue, doubleValue));
             }
         }
 
         if (defaultsFromMonitor == null || defaultsFromMonitor.isEmpty()) {
-            try {
-                WorldClient w = Minecraft.getMinecraft() != null ? Minecraft.getMinecraft().world : null;
-                if (w != null) {
-                    defaultsFromMonitor = GameRuleMonitorNSetter.getAllGamerules(w);
-                }
-            } catch (Throwable t) {
-                LOGGER.warn("Error while trying to get defaults from MonitorNSetter: {}", t.getMessage());
-                defaultsFromMonitor = null;
+            WorldClient w = Minecraft.getMinecraft() != null ? Minecraft.getMinecraft().world : null;
+            if (w != null) {
+                defaultsFromMonitor = GameRuleMonitorNSetter.getAllGamerules(w);
             }
         }
 
         if (defaultsFromMonitor == null || defaultsFromMonitor.isEmpty()) {
             defaultsFromMonitor = new LinkedHashMap<>();
-            try {
-                GameRules temp = new GameRules();
-                String[] keys = temp.getRules();
-                if (keys != null) {
-                    for (String key : keys) {
-                        String s = temp.getString(key);
-                        boolean b = "true".equalsIgnoreCase(s);
-                        int iv = 0;
-                        double dv = 0.0;
-                        try {
-                            iv = Integer.parseInt(s);
-                        } catch (Exception ignored) {
-                        }
-                        try {
-                            dv = Double.parseDouble(s);
-                        } catch (Exception ignored) {
-                        }
-                        defaultsFromMonitor.put(key, new GameRuleMonitorNSetter.GameruleValue(s, b, iv, dv));
+            GameRules temp = new GameRules();
+            String[] keys = temp.getRules();
+            if (keys != null) {
+                for (String key : keys) {
+                    String s = temp.getString(key);
+                    boolean b = "true".equalsIgnoreCase(s);
+                    int iv = 0;
+                    double dv = 0.0;
+                    try {
+                        iv = Integer.parseInt(s);
+                    } catch (NumberFormatException ignored) {
                     }
+                    try {
+                        dv = Double.parseDouble(s);
+                    } catch (NumberFormatException ignored) {
+                    }
+                    defaultsFromMonitor.put(key, new GameRuleMonitorNSetter.GameruleValue(s, b, iv, dv));
                 }
-            } catch (Throwable t) {
-                LOGGER.error("Failed to build defaults from temporary GameRules: {}", t.getMessage());
             }
         }
 
@@ -184,11 +175,11 @@ public class GuiScreenGameRuleEditor extends GuiScreen {
             double dv = 0.0;
             try {
                 iv = Integer.parseInt(s);
-            } catch (Exception ignored) {
+            } catch (NumberFormatException ignored) {
             }
             try {
                 dv = Double.parseDouble(s);
-            } catch (Exception ignored) {
+            } catch (NumberFormatException ignored) {
             }
             this.defaultRules.put(k, new GameRuleMonitorNSetter.GameruleValue(s, b, iv, dv));
         }
@@ -894,12 +885,8 @@ public class GuiScreenGameRuleEditor extends GuiScreen {
         }
 
         // 同时存入待应用规则（世界创建时生效）/ also stash as pending rules
-        try {
-            GameRuleApplier.setPendingGameRules(result);
-            LOGGER.info("Saved {} modified game rules to pendingGameRules.", result.size());
-        } catch (Exception ex) {
-            LOGGER.error("Failed to set pending game rules: {}", ex.getMessage());
-        }
+        GameRuleApplier.setPendingGameRules(result);
+        LOGGER.info("Saved {} modified game rules to pendingGameRules.", result.size());
 
         // 聊天栏通知 / chat notification
         if (!this.changedRules.isEmpty()) {

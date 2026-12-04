@@ -36,28 +36,16 @@ public final class PauseMenuChrome {
     // ---------------------------------------------------------------- config
 
     public static boolean enabled() {
-        try {
-            return QuantumHueConfig.pauseMenu.enabled;
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return QuantumHueConfig.pauseMenu.enabled;
     }
 
     /** False turns the timeline into its instant-arrival mode (accessibility, and old GPUs). */
     public static boolean animation() {
-        try {
-            return QuantumHueConfig.pauseMenu.animation;
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return QuantumHueConfig.pauseMenu.animation;
     }
 
     public static boolean parallax() {
-        try {
-            return QuantumHueConfig.pauseMenu.parallax;
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return QuantumHueConfig.pauseMenu.parallax;
     }
 
     /**
@@ -67,21 +55,13 @@ public final class PauseMenuChrome {
      * fill it.  They are ordinary entries with no payload, so clicking one does nothing at all.
      */
     public static int placeholderTiles() {
-        try {
-            int n = QuantumHueConfig.pauseMenu.placeholderTiles;
-            return n < 0 ? 0 : Math.min(n, 12);
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        int n = QuantumHueConfig.pauseMenu.placeholderTiles;
+        return n < 0 ? 0 : Math.min(n, 12);
     }
 
     /** Whether the eight vanilla sub-screens are offered as tiles. */
     public static boolean vanillaShortcuts() {
-        try {
-            return QuantumHueConfig.pauseMenu.vanillaShortcuts;
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return QuantumHueConfig.pauseMenu.vanillaShortcuts;
     }
 
     public static void warn(String message) {
@@ -125,11 +105,7 @@ public final class PauseMenuChrome {
         data.position = String.format(java.util.Locale.ROOT, "X %.0f   Y %.0f   Z %.0f",
                 player.posX, player.posY, player.posZ);
         data.hint = "ESC  TO  CLOSE";
-        try {
-            data.clock = CLOCK.format(new java.util.Date());
-        } catch (Throwable ignored) {
-            data.clock = "";
-        }
+        data.clock = CLOCK.format(new java.util.Date());
         data.sessionSeconds = (System.currentTimeMillis() - SESSION_START) / 1000L;
         data.fps = Minecraft.getDebugFPS();
         Runtime runtime = Runtime.getRuntime();
@@ -162,17 +138,9 @@ public final class PauseMenuChrome {
             data.spawnBearing = (float) ((Math.toDegrees(Math.atan2(dx, -dz)) + 360.0) % 360.0);
             data.spawnDistance = MathHelper.sqrt(dx * dx + dz * dz);
             data.hasSpawn = true;
-            try {
-                data.deaths = player.getStatFileWriter().readStat(StatList.DEATHS);
-            } catch (Throwable ignored) {
-                data.deaths = 0;
-            }
-            try {
-                Biome biome = mc.world.getBiome(new BlockPos(player.posX, player.posY, player.posZ));
-                data.biome = biome == null || biome.getBiomeName() == null ? "" : biome.getBiomeName();
-            } catch (Throwable ignored) {
-                data.biome = "";
-            }
+            data.deaths = player.getStatFileWriter().readStat(StatList.DEATHS);
+            Biome biome = mc.world.getBiome(new BlockPos(player.posX, player.posY, player.posZ));
+            data.biome = biome == null || biome.getBiomeName() == null ? "" : biome.getBiomeName();
         }
         return data;
     }

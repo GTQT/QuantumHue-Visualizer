@@ -20,7 +20,7 @@ import java.util.List;
 /**
  * 客户端请求商店数据。
  *
- * <p>商店数据是服务端权威的，客户端不能直接读 {@code ShopDatabase}（专用服务器上根本读不到），
+ * <p>商店数据是服务端权威的，客户端不能直接读 {@code ShopDatabase}（独立服务端上根本读不到），
  * 所以界面打开、切换页签、搜索、以及每次买卖之后都由这个包向服务端要数据。
  * 请求按 {@link ShopClientStore#PAGE_SIZE} 分页，服务端回 {@link MessageShopView}。
  */

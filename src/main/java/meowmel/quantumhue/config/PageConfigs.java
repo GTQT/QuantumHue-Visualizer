@@ -131,7 +131,7 @@ public final class PageConfigs {
      * 由 {@code FMLPreInitializationEvent} 调用；不记录任何内容，也不清空记录表，
      * 因此不受模组加载顺序影响（先于本模组注册的其它模组不会被清掉）。
      */
-    public static synchronized void prepareShop() {
+    public static void prepareShop() {
         if (!shopBuilt) {
             shop = new ShopConfig();
         }
@@ -141,7 +141,7 @@ public final class PageConfigs {
      * 记录一个商店分类：加载阶段只进记录表，不做实际添加。同 id 分类按合并处理，
      * 晚到的 {@code name}/{@code icon} 只补空、不覆盖已有的非空值，所以 A 建分类、B 补商品谁先谁后都行。
      */
-    public static synchronized void addCategory(String id, String name, String icon, int iconMeta) {
+    public static void addCategory(String id, String name, String icon, int iconMeta) {
         CategorySlot slot = slotFor(id);
         if (!isBlank(name)) {
             slot.name = name.trim();
@@ -159,7 +159,7 @@ public final class PageConfigs {
      * 记录一件商品，归入 {@code categoryId} 对应分类：加载阶段只进记录表。
      * 分类此刻还不存在也没关系，先占位，稍后由其它模组的 {@link #addCategory} 补全，构建时按 id 归并。
      */
-    public static synchronized void addItem(String categoryId, ShopConfig.Item item) {
+    public static void addItem(String categoryId, ShopConfig.Item item) {
         if (item == null) {
             return;
         }
@@ -170,7 +170,7 @@ public final class PageConfigs {
     }
 
     /** 记录一条系统收购订单池条目：加载阶段只进记录表。 */
-    public static synchronized void addBuyPool(ShopConfig.PoolEntry entry) {
+    public static void addBuyPool(ShopConfig.PoolEntry entry) {
         if (entry == null) {
             return;
         }
@@ -181,7 +181,7 @@ public final class PageConfigs {
     }
 
     /** 记录一条系统出售订单池条目：加载阶段只进记录表。 */
-    public static synchronized void addSellPool(ShopConfig.PoolEntry entry) {
+    public static void addSellPool(ShopConfig.PoolEntry entry) {
         if (entry == null) {
             return;
         }
@@ -195,7 +195,7 @@ public final class PageConfigs {
      * 记录一个抽奖符号：加载阶段只进记录表，游戏加载完成时统一构建。传入的对象会被复制，
      * 注册后继续修改原对象不会影响奖池。
      */
-    public static synchronized void addLotterySymbol(LotteryConfig.Symbol symbol) {
+    public static void addLotterySymbol(LotteryConfig.Symbol symbol) {
         if (symbol == null) {
             return;
         }
@@ -209,7 +209,7 @@ public final class PageConfigs {
      * 记录一个额外奖池。奖池 id 用于网络与存档里定位；{@code default} 保留给默认奖池，
      * 额外奖池不要使用。名称/图标只补空，价格与开关以最后一次注册为准。
      */
-    public static synchronized void addLotteryPool(String id, String name, String icon,
+    public static void addLotteryPool(String id, String name, String icon,
                                                    int iconMeta, long baseSpinCost) {
         String key = id == null ? "" : id.trim();
         if (key.isEmpty()) {
@@ -240,7 +240,7 @@ public final class PageConfigs {
      * 往指定奖池追加一个符号；空白 id 或 {@code default} 指向默认奖池。
      * 奖池尚未创建时会先占位，随后由 {@link #addLotteryPool} 补全名称与价格。
      */
-    public static synchronized void addLotterySymbol(String poolId, LotteryConfig.Symbol symbol) {
+    public static void addLotterySymbol(String poolId, LotteryConfig.Symbol symbol) {
         if (symbol == null) {
             return;
         }
@@ -261,7 +261,7 @@ public final class PageConfigs {
     }
 
     /** 调整指定奖池的每行基础价；空白 id 或 {@code default} 指向默认奖池。 */
-    public static synchronized void setLotteryCosts(String poolId, long baseSpinCost) {
+    public static void setLotteryCosts(String poolId, long baseSpinCost) {
         String key = poolId == null ? "" : poolId.trim();
         if (key.isEmpty() || "default".equalsIgnoreCase(key)) {
             setLotteryCosts(baseSpinCost);
@@ -279,7 +279,7 @@ public final class PageConfigs {
     }
 
     /** 开关指定奖池；总开关仍由 {@link #setLotteryEnabled(boolean)} 控制。 */
-    public static synchronized void setLotteryPoolEnabled(String poolId, boolean enabled) {
+    public static void setLotteryPoolEnabled(String poolId, boolean enabled) {
         String key = poolId == null ? "" : poolId.trim();
         if (key.isEmpty() || "default".equalsIgnoreCase(key)) {
             return;
@@ -296,7 +296,7 @@ public final class PageConfigs {
     }
 
     /** 清空指定奖池的符号；空白 id 或 {@code default} 指向默认奖池。 */
-    public static synchronized void clearLotterySymbols(String poolId) {
+    public static void clearLotterySymbols(String poolId) {
         String key = poolId == null ? "" : poolId.trim();
         if (key.isEmpty() || "default".equalsIgnoreCase(key)) {
             clearLotterySymbols();
@@ -312,7 +312,7 @@ public final class PageConfigs {
     }
 
     /** 删除全部额外奖池；默认奖池不受影响。 */
-    public static synchronized void clearLotteryPools() {
+    public static void clearLotteryPools() {
         pendingLotteryPools.clear();
         if (shopBuilt) {
             buildShopFromRegistry();
@@ -320,7 +320,7 @@ public final class PageConfigs {
     }
 
     /** 调整抽奖的每行基础价；实际费用 = 基础价 × 本次抽取行数。 */
-    public static synchronized void setLotteryCosts(long baseSpinCost) {
+    public static void setLotteryCosts(long baseSpinCost) {
         pendingLotteryBaseCost = clamp(baseSpinCost, 0L, MAX_MONEY);
         if (shopBuilt) {
             buildShopFromRegistry();
@@ -328,7 +328,7 @@ public final class PageConfigs {
     }
 
     /** 开关抽奖；关闭后页面仍可打开，但抽奖会被服务端拒绝。 */
-    public static synchronized void setLotteryEnabled(boolean enabled) {
+    public static void setLotteryEnabled(boolean enabled) {
         lotteryEnabled = enabled;
         if (shopBuilt) {
             buildShopFromRegistry();
@@ -336,7 +336,7 @@ public final class PageConfigs {
     }
 
     /** 清空已注册的符号；同时停用“空奖池使用内置演示奖池”的回退。 */
-    public static synchronized void clearLotterySymbols() {
+    public static void clearLotterySymbols() {
         pendingLotterySymbols.clear();
         lotteryUseDefaults = false;
         if (shopBuilt) {
@@ -399,7 +399,7 @@ public final class PageConfigs {
      * <p>记录表构建后不清空，所以加载完成后的晚到注册（{@link #addCategory} 等）会据此即时重建；
      * 对同一记录集，重建是幂等且顺序稳定的（分类/商品都保留首次出现顺序）。
      */
-    public static synchronized void buildShopFromRegistry() {
+    public static void buildShopFromRegistry() {
         ShopConfig config = new ShopConfig();
         for (Map.Entry<String, CategorySlot> entry : pendingCategories.entrySet()) {
             CategorySlot slot = entry.getValue();
@@ -541,7 +541,7 @@ public final class PageConfigs {
      *
      * <p>这是整合包版本的唯一写入来路；读取统一走 {@link #version()}，不再反射探测其它模组。
      */
-    public static synchronized void setPackVersion(String versionString) {
+    public static void setPackVersion(String versionString) {
         VersionConfig current = new VersionConfig();
         current.version = versionString;
         normalize(current);
@@ -551,7 +551,7 @@ public final class PageConfigs {
     // ================================================================ 刷新
 
     /** 丢弃远程响应与版本视图；配置已不走磁盘，这里不再重读任何文件。 */
-    public static synchronized void reload() {
+    public static void reload() {
         RemoteTextFetcher.invalidateAll();
         VersionState.reset();
         MailService.invalidate();

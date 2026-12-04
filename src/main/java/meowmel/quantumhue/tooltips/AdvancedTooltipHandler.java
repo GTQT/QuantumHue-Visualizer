@@ -266,7 +266,7 @@ public class AdvancedTooltipHandler {
     }
 
     /**
-     * 自绘失败时的兜底：画一份不带特效的朴素 tooltip，保证信息可见。
+     * 自绘失败时改画一份不带特效的朴素 tooltip，保证信息可见。
      * 不再补发事件，避免与出错前已经发出的 PostBackground 重复叠加。
      */
     private void renderFallbackTooltip(RenderTooltipEvent.Pre event) {

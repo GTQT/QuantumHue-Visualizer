@@ -8,11 +8,24 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
-import java.io.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.Reader;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * 消息存储中心
@@ -410,7 +423,7 @@ public class ChatMessageStore {
 
     /** 跨频道按到达顺序排列的最近消息，供 HUD 预览用。 */
     public static List<ChatMessage> getRecentMessages() {
-        return Collections.unmodifiableList(recentMessages);
+        return recentMessages;
     }
 
     public static long getLastMessageAt() {
@@ -532,7 +545,7 @@ public class ChatMessageStore {
         pendingNotifyKind = 0;
         lastMessageAt = 0;
         meowmel.quantumhue.task.client.TaskStore.get().reset();
-        // 重建世界频道（兜底）
+        // 重建默认世界频道
         ChatChannel world = ChatChannel.world();
         channels.add(world);
         channelMessages.put(world.getId(), new ArrayList<>());
