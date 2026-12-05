@@ -95,7 +95,10 @@ public class TooltipState {
             TooltipContent raw = extractor.extractTooltipContent(lines, stack);
             List<TooltipTextLine> wrapped = TooltipUtils.wrapTooltipText(
                     raw.remainingLines, font, TooltipConstants.TOOLTIP_MAX_WIDTH);
-            content = new TooltipContent(raw.itemName, raw.modName, wrapped);
+            // Shift 文本模式用完整正文，同样需要在换行前保存一份换行结果
+            List<TooltipTextLine> wrappedPlain = TooltipUtils.wrapTooltipText(
+                    raw.plainLines, font, TooltipConstants.TOOLTIP_MAX_WIDTH);
+            content = new TooltipContent(raw.itemName, raw.modName, wrapped, wrappedPlain, raw.smartBars);
             content.currentPage = keepPage;
             // 打字机时钟用稳定身份，避免同名不同 NBT 的物品共享时钟
             content.cacheKey = itemId;

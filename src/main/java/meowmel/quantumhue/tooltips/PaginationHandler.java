@@ -1,5 +1,7 @@
 package meowmel.quantumhue.tooltips;
 
+import meowmel.quantumhue.tooltips.bars.SmartBarRenderer;
+import meowmel.quantumhue.tooltips.text.TooltipTextLine;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
@@ -21,15 +23,22 @@ public class PaginationHandler {
      * @param keyState     翻页按键的跨帧状态
      */
     public void calculatePagination(TooltipContent content, int screenHeight, KeyState keyState) {
+        List<TooltipTextLine> sourceLines = content.activeLines();
+
         int fixedLineCount = 2;
         if (content.modName != null) fixedLineCount++;
         int fixedHeight = fixedLineCount * TooltipConstants.LINE_HEIGHT + TooltipConstants.TEXT_PADDING * 2;
         fixedHeight += 15;
+        // 数值条固定在正文第一条，不参与翻页，但必须从可用高度里扣掉；
+        // Shift 文本模式下没有数值条，这部分高度要还回正文。
+        if (content.isSmartBarsActive()) {
+            fixedHeight += SmartBarRenderer.totalHeight(content.smartBars.size());
+        }
 
         int maxHeight = (int) (screenHeight * TooltipConstants.MAX_SCREEN_HEIGHT_RATIO);
         int availableHeight = maxHeight - fixedHeight;
 
-        if (availableHeight < TooltipConstants.LINE_HEIGHT || content.remainingLines.isEmpty()) {
+        if (availableHeight < TooltipConstants.LINE_HEIGHT || sourceLines.isEmpty()) {
             resetPagination(content);
             return;
         }
@@ -37,24 +46,25 @@ public class PaginationHandler {
         int maxLinesPerPage = Math.max(1, availableHeight / TooltipConstants.LINE_HEIGHT);
         content.maxLinesPerPage = maxLinesPerPage;
 
-        if (content.remainingLines.size() <= maxLinesPerPage) {
+        if (sourceLines.size() <= maxLinesPerPage) {
             resetPagination(content);
             return;
         }
 
-        setupPagination(content, maxLinesPerPage, keyState);
+        setupPagination(content, maxLinesPerPage, keyState, sourceLines);
     }
 
     private void resetPagination(TooltipContent content) {
-        content.currentPageLines = new ArrayList<>(content.remainingLines);
+        content.currentPageLines = new ArrayList<>(content.activeLines());
         content.totalPages = 1;
         content.needsPagination = false;
         content.currentPage = 0;
     }
 
-    private void setupPagination(TooltipContent content, int maxLinesPerPage, KeyState keyState) {
+    private void setupPagination(TooltipContent content, int maxLinesPerPage, KeyState keyState,
+                                 List<TooltipTextLine> sourceLines) {
         content.needsPagination = true;
-        content.totalPages = (int) Math.ceil((double) content.remainingLines.size() / maxLinesPerPage);
+        content.totalPages = (int) Math.ceil((double) sourceLines.size() / maxLinesPerPage);
         // 页码挂在 content 上，随物品身份重建；这里只负责把越界的页码拉回范围内
         content.currentPage = Math.min(content.currentPage, content.totalPages - 1);
 
@@ -83,7 +93,7 @@ public class PaginationHandler {
         }
 
         int startLine = content.currentPage * maxLinesPerPage;
-        int endLine = Math.min(startLine + maxLinesPerPage, content.remainingLines.size());
-        content.currentPageLines = content.remainingLines.subList(startLine, endLine);
+        int endLine = Math.min(startLine + maxLinesPerPage, sourceLines.size());
+        content.currentPageLines = sourceLines.subList(startLine, endLine);
     }
 }

@@ -1,10 +1,12 @@
 package meowmel.quantumhue.tooltips;
 
 import meowmel.quantumhue.tooltips.applecore.AppleSkinIntegration;
+import meowmel.quantumhue.tooltips.bars.SmartBar;
 import meowmel.quantumhue.tooltips.text.TooltipTextLine;
 import thaumcraft.api.aspects.AspectList;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -24,6 +26,18 @@ public class TooltipContent {
     /** 去掉标题与模组名之后的正文行。 */
     public final List<TooltipTextLine> remainingLines;
 
+    /**
+     * 不做数值条替换时的完整正文行（含即将被 bar 替换掉的行，已剔除模组名行）。
+     * 按住 Shift 时用它回退成纯文字。
+     */
+    public final List<TooltipTextLine> plainLines;
+
+    /**
+     * 从正文中识别出的数值条；这些行已从 {@link #remainingLines} 移除，
+     * 绘制时固定放在正文第一条的位置。
+     */
+    public final List<SmartBar> smartBars;
+
     /** 当前页要绘制的正文行。 */
     public List<TooltipTextLine> currentPageLines = new ArrayList<>();
 
@@ -37,6 +51,9 @@ public class TooltipContent {
     /** 打字机时钟的稳定身份（物品唯一 id），由 {@link TooltipState} 写入。 */
     public String cacheKey;
 
+    /** 当前是否用数值条替换正文行；按住 Shift 时置为 false，回退纯文字。 */
+    private boolean smartBarsActive = true;
+
     /** Thaumcraft 要素信息，未安装时保持 null。 */
     AspectList aspects = null;
     boolean showAspects = false;
@@ -45,10 +62,29 @@ public class TooltipContent {
     AppleSkinIntegration.FoodInfo foodInfo = null;
     boolean showFoodInfo = false;
 
-    TooltipContent(String itemName, String modName, List<TooltipTextLine> remainingLines) {
+    TooltipContent(String itemName, String modName, List<TooltipTextLine> remainingLines,
+                   List<TooltipTextLine> plainLines, List<SmartBar> smartBars) {
         this.itemName = itemName;
         this.modName = modName;
         this.remainingLines = remainingLines;
+        this.plainLines = plainLines == null ? remainingLines : plainLines;
+        this.smartBars = smartBars == null || smartBars.isEmpty()
+                ? Collections.<SmartBar>emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(smartBars));
+    }
+
+    /** 当前页的正文来源：bar 模式用剔除后的行，Shift 文本模式用完整正文。 */
+    List<TooltipTextLine> activeLines() {
+        return smartBarsActive ? remainingLines : plainLines;
+    }
+
+    public boolean isSmartBarsActive() {
+        return smartBarsActive;
+    }
+
+    /** 由渲染入口每帧根据 Shift 状态写入；内容本身仍按物品缓存。 */
+    public void setSmartBarsActive(boolean active) {
+        this.smartBarsActive = active;
     }
 
     public int getCurrentPage() {
@@ -60,7 +96,7 @@ public class TooltipContent {
         this.currentPage = 0;
         this.totalPages = 1;
         this.needsPagination = false;
-        this.currentPageLines = remainingLines;
+        this.currentPageLines = activeLines();
     }
 
     boolean hasModName() {

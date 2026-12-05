@@ -2,6 +2,7 @@ package meowmel.quantumhue.tooltips;
 
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraftforge.client.event.RenderTooltipEvent;
+import meowmel.quantumhue.tooltips.bars.SmartBarRenderer;
 import meowmel.quantumhue.tooltips.text.TooltipTextLine;
 
 import java.util.List;
@@ -16,6 +17,11 @@ public class TooltipLayoutManager {
         int mouseY = event.getY();
 
         int leftWidth = calculateMaxWidthStyled(content.currentPageLines, font);
+        // 数值条会从正文摘掉原行，宽度要用条内「标签 + 数值」兜底，否则面板会收窄到放不下条内文字；
+        // Shift 文本模式下没有数值条，不需要这段兜底。
+        if (content.isSmartBarsActive()) {
+            leftWidth = Math.max(leftWidth, SmartBarRenderer.minContentWidth(content.smartBars, font));
+        }
         leftWidth = Math.min(leftWidth, TooltipConstants.TOOLTIP_MAX_WIDTH);
 
         int rightWidth = calculateRightWidth(content, font);
@@ -98,8 +104,11 @@ public class TooltipLayoutManager {
         int iconHeight = TooltipConstants.ICON_SIZE;
         int firstSectionHeight = (content.modName != null ? 2 : 1) * lineHeight;
         int heightAdjustment = Math.max(0, iconHeight - firstSectionHeight);
+        int barsHeight = content.isSmartBarsActive()
+                ? SmartBarRenderer.totalHeight(content.smartBars.size())
+                : 0;
 
-        return baseHeight + textPadding * 2 + heightAdjustment;
+        return baseHeight + textPadding * 2 + heightAdjustment + barsHeight;
     }
 
     private int calculateXPosition(int mouseX, int totalWidth, int screenWidth, int borderPadding) {

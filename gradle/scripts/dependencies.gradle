@@ -70,7 +70,7 @@ dependencies {
     api("com.cleanroommc:modularui:3.1.5") { transitive = false }
     api rfg.deobf("curse.maven:ctm-267602:2915363") // CTM 1.0.2.31
 
-    implementation rfg.deobf(files("libs/gregtech-gtqt-1.12.2-1.9.0.jar"))
+    implementation rfg.deobf(files("libs/gregtech-meowmel-1.12.2-2.0.0.jar"))
 
     implementation rfg.deobf("curse.maven:mixin-booter-419286:6344449")
     implementation rfg.deobf('curse.maven:the-one-probe-community-edition-885670:7718301')

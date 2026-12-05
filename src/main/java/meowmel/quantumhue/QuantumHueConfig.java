@@ -24,6 +24,9 @@ public class QuantumHueConfig {
     @Config.Name("Tooltip Text Effects")
     public static TooltipTextEffects tooltip_text_effects = new TooltipTextEffects();
 
+    @Config.Name("Tooltip Smart Bars")
+    public static TooltipSmartBars tooltip_smart_bars = new TooltipSmartBars();
+
     @Config.Name("Blur Config")
     public static Blur blur = new Blur();
 
@@ -425,6 +428,73 @@ public class QuantumHueConfig {
         @Config.RangeDouble(min = 0.0, max = 1.0)
         @Config.Name("故障强度")
         public double glitchIntensity = 0.45;
+    }
+
+    public static class TooltipSmartBars {
+
+        @Config.Comment({
+                "是否启用智能数值条",
+                "检测 tooltip 正文里的「标签: 当前值 / 最大值」行，自动替换为进度条",
+                "例如「能量: 1,024 / 10,000 EU」，替换后该行文字会从正文删除，",
+                "数值条固定在正文第一条的位置渲染",
+                "按住 Shift 时临时回退为原始纯文字，不显示数值条",
+                "true: 启用",
+                "false: 禁用（所有行保持原文字样式）"
+        })
+        @Config.Name("启用")
+        public boolean enabled = true;
+
+        @Config.Comment({
+                "最多替换多少条",
+                "超出的比值行保持原文字，避免一页说明被全部吞掉",
+                "范围: 1 ~ 8"
+        })
+        @Config.RangeInt(min = 1, max = 8)
+        @Config.Name("最大数量")
+        public int maxBars = 3;
+
+        @Config.Comment({
+                "数值条高度（像素）",
+                "范围: 8 ~ 12"
+        })
+        @Config.RangeInt(min = 8, max = 12)
+        @Config.Name("条高")
+        public int barHeight = 8;
+
+        @Config.Comment({
+                "数值条间距（像素）",
+                "同时作为最后一条与正文之间的留白",
+                "范围: 0 ~ 8"
+        })
+        @Config.RangeInt(min = 0, max = 8)
+        @Config.Name("条间距")
+        public int barSpacing = 4;
+
+        @Config.Comment({
+                "在条内显示「当前值 / 最大值 单位」",
+                "true: 显示",
+                "false: 只显示进度与标签"
+        })
+        @Config.Name("显示数值")
+        public boolean showValues = true;
+
+        @Config.Comment({
+                "在条内左侧显示标签",
+                "true: 显示",
+                "false: 只显示进度条与数值"
+        })
+        @Config.Name("显示标签")
+        public boolean showLabel = true;
+
+        @Config.Comment({
+                "按标签关键词自动配色",
+                "能量=青蓝、温度=橙、耐久=绿、生命=红、流体=蓝、燃料=琥珀、进度=紫等",
+                "无法识别的标签使用面板强调色",
+                "true: 语义配色",
+                "false: 全部使用面板强调色"
+        })
+        @Config.Name("语义配色")
+        public boolean semanticColors = true;
     }
 
     public static class TOPCustomColor {

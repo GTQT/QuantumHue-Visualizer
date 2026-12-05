@@ -137,6 +137,8 @@ public class AdvancedTooltipHandler {
 
         TooltipContent content = current.resolveContent(
                 event.getLines(), stack, contentExtractor, event.getFontRenderer());
+        // Shift 回退：不显示数值条，正文恢复成原始纯文字条目
+        content.setSmartBarsActive(!isShiftDown());
         applyEnvironment(content, current);
         paginationHandler.calculatePagination(content, event.getScreenHeight(), current.keyState);
         current.notePage(content.currentPage);
@@ -169,8 +171,7 @@ public class AdvancedTooltipHandler {
     private void applyEnvironment(TooltipContent content, TooltipState current) {
         if (ThaumcraftIntegration.isThaumcraftAvailable() && current.aspects != null) {
             content.aspects = current.aspects;
-            boolean shiftDown = Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
-            content.showAspects = shiftDown != ThaumcraftIntegration.shouldShowAspectsByDefault();
+            content.showAspects = isShiftDown() != ThaumcraftIntegration.shouldShowAspectsByDefault();
         }
 
         if (AppleSkinIntegration.isAppleSkinAvailable() && current.foodInfo != null) {
@@ -237,6 +238,10 @@ public class AdvancedTooltipHandler {
             GLStateHelper.restoreGLState();
             GlStateManager.popMatrix();
         }
+    }
+
+    private static boolean isShiftDown() {
+        return Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
     }
 
     private void renderSimpleTooltip(RenderTooltipEvent.Pre event) {

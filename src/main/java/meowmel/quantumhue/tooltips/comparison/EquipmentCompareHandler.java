@@ -71,6 +71,10 @@ public class EquipmentCompareHandler {
 
     // ── 切换状态 ──
 
+    private static boolean isShiftDown() {
+        return Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
+    }
+
     public static boolean isActive() {
         // 每帧轮询而不是只依赖 KeyboardInputEvent：如果在打开 GUI 之前就按住 Shift，
         // 打开瞬间不会有按键事件，旧写法会让对比"看起来被删掉了"。
@@ -184,6 +188,7 @@ public class EquipmentCompareHandler {
                     comparisonStates.put(itemId, state);
                 }
                 TooltipContent content = state.resolveContent(rawLines, equippedStack, contentExtractor, font);
+                content.setSmartBarsActive(!isShiftDown());
                 content.showAllLines();
 
                 // 获取颜色

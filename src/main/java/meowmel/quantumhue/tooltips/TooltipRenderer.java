@@ -12,6 +12,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.text.TextFormatting;
 import meowmel.quantumhue.QuantumHueConfig;
 import meowmel.quantumhue.tooltips.applecore.AppleSkinRenderer;
+import meowmel.quantumhue.tooltips.bars.SmartBarRenderer;
 import meowmel.quantumhue.tooltips.text.TooltipTextRenderer;
 import meowmel.quantumhue.tooltips.thaumcraft.ThaumcraftIntegration;
 import meowmel.quantumhue.tooltips.thaumcraft.ThaumcraftRenderer;
@@ -788,6 +789,16 @@ public class TooltipRenderer {
 
         currentY += lineHeight; // 空行
 
+        // 智能数值条：固定占据正文第一条的位置，原文字行已在内容解析阶段移除；
+        // 按住 Shift 时 smartBarsActive=false，这里不画条，正文已回退为完整纯文字。
+        int smartBarsHeight = content.isSmartBarsActive()
+                ? SmartBarRenderer.totalHeight(content.smartBars.size())
+                : 0;
+        if (smartBarsHeight > 0) {
+            SmartBarRenderer.render(content.smartBars, layout, currentY, font, colors);
+            currentY += smartBarsHeight;
+        }
+
         // 根据组件类型渲染每一行
         int leftAlignedX = layout.x + textPadding;
 
@@ -796,7 +807,7 @@ public class TooltipRenderer {
         for (int i = 0; i < lines.size() - 1; i++) {
             if (lines.get(i).type == TooltipLine.Type.ASPECT_SPACER &&
                 lines.get(i + 1).type == TooltipLine.Type.ASPECT_SPACER) {
-                aspectRenderY = layout.y + textPadding + (i + 3) * lineHeight;
+                aspectRenderY = layout.y + textPadding + (i + 3) * lineHeight + smartBarsHeight;
                 break;
             }
         }
