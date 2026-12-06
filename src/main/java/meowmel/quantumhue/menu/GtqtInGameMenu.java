@@ -201,6 +201,15 @@ public class GtqtInGameMenu extends GuiIngameMenu {
             entries.add(new PauseEntry(entries.size(), button.id, text, action, button.enabled,
                     button));
         }
+        int extras = 0;
+        // StructureLib entries come first in the right-hand tile column when the mod is present.
+        if (meowmel.quantumhue.compat.StructureLibCompat.isPresent()) {
+            entries.add(new PauseEntry(entries.size(), -5000, "指南", PauseAction.GUIDE, true,
+                    PauseShortcut.GUIDE));
+            entries.add(new PauseEntry(entries.size(), -5001, "产线", PauseAction.PLAN, true,
+                    PauseShortcut.PLAN));
+            extras += 2;
+        }
         int placeholders = PauseMenuChrome.placeholderTiles();
         for (int i = 0; i < placeholders; i++) {
             entries.add(new PauseEntry(entries.size(), -1000 - i,
@@ -209,7 +218,7 @@ public class GtqtInGameMenu extends GuiIngameMenu {
         }
         // 商店与公告页现在由本模组自己提供（{@code meowmel.quantumhue.page}），不再需要探测
         // GTQT Core；两块磁贴永远可用，且点击后直接打开本模组的界面。
-        int extras = placeholders;
+        extras += placeholders;
         // The three links come before the vanilla shortcuts so they land inside the four rows the
         // band can show without scrolling: they are the pack's own destinations and are far more
         // likely to be used than "Skin Customisation".
@@ -223,6 +232,7 @@ public class GtqtInGameMenu extends GuiIngameMenu {
             extras++;
         }
         for (PauseShortcut shortcut : PauseShortcut.values()) {
+            if (shortcut == PauseShortcut.GUIDE || shortcut == PauseShortcut.PLAN) continue;
             boolean wanted = shortcut == PauseShortcut.SHOP || shortcut == PauseShortcut.NEWS
                     || (shortcut != PauseShortcut.QUIT && PauseMenuChrome.vanillaShortcuts());
             if (!wanted) {
@@ -728,6 +738,14 @@ public class GtqtInGameMenu extends GuiIngameMenu {
         if (shortcut != null) {
             if (shortcut == PauseShortcut.QUIT) {
                 this.mc.shutdown();
+                return;
+            }
+            if (shortcut == PauseShortcut.GUIDE) {
+                meowmel.quantumhue.compat.StructureLibCompat.openGuide();
+                return;
+            }
+            if (shortcut == PauseShortcut.PLAN) {
+                meowmel.quantumhue.compat.StructureLibCompat.openPlan();
                 return;
             }
             this.mc.displayGuiScreen(shortcut.create(this.mc, this));

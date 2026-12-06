@@ -2116,6 +2116,27 @@ public final class PauseScene {
                 strokeArcScreen(p, cx, cy, size * 0.26f, 140f, 400f, colour, alpha, w, 12);
                 strokeArcScreen(p, cx, cy, size * 0.42f, 145f, 395f, colour, alpha, w, 14);
                 break;
+            case GUIDE: {
+                p.line(cx - size * 0.34f, cy - size * 0.34f, cx + size * 0.34f, cy - size * 0.34f,
+                        r, g, b, alpha, w);
+                p.line(cx - size * 0.34f, cy - size * 0.34f, cx - size * 0.34f, cy + size * 0.34f,
+                        r, g, b, alpha, w);
+                p.line(cx + size * 0.34f, cy - size * 0.34f, cx + size * 0.34f, cy + size * 0.34f,
+                        r, g, b, alpha, w);
+                p.line(cx - size * 0.34f, cy + size * 0.34f, cx + size * 0.34f, cy + size * 0.34f,
+                        r, g, b, alpha, w);
+                p.line(cx, cy - size * 0.34f, cx, cy + size * 0.34f, r, g, b, alpha, w * 0.7f);
+                break;
+            }
+            case PLAN: {
+                p.rect(cx - size * 0.40f, cy - size * 0.38f, size * 0.30f, size * 0.26f, r, g, b, alpha);
+                p.rect(cx + size * 0.10f, cy - size * 0.38f, size * 0.30f, size * 0.26f, r, g, b, alpha);
+                p.rect(cx - size * 0.15f, cy + size * 0.12f, size * 0.30f, size * 0.26f, r, g, b, alpha);
+                p.line(cx - size * 0.25f, cy - size * 0.12f, cx + size * 0.25f, cy - size * 0.12f,
+                        r, g, b, alpha, w * 0.6f);
+                p.line(cx, cy - size * 0.12f, cx, cy + size * 0.12f, r, g, b, alpha, w * 0.6f);
+                break;
+            }
             case SHOP: {
                 // price tag: a plate with a clipped corner and a hole
                 float hw = size * 0.34f;

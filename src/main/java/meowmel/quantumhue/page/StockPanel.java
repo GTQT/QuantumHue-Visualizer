@@ -269,7 +269,7 @@ public final class StockPanel {
         chipW = showChips ? Math.max(26, (w - 12 - gap * 4) / 5) : 0;
         chipX = x + 6;
         bodyTop = chipY + (showChips ? chipH + 2 : 0);
-        bottomH = 14;
+        bottomH = 62;
         bottomY = y + h - bottomH;
         chartX = x;
         chartY = bodyTop;
@@ -288,7 +288,7 @@ public final class StockPanel {
             drawCompactChips(mouseX, mouseY);
         }
         drawChart(mouseX, mouseY);
-        drawCompactFooter();
+        drawCompactFooter(mouseX, mouseY);
         drawNotice();
     }
 
@@ -338,26 +338,71 @@ public final class StockPanel {
         }
     }
 
-    private void drawCompactFooter() {
+    private void drawCompactFooter(int mouseX, int mouseY) {
         rect(px, bottomY, px + pw, py + ph, PANEL_BG);
         rect(px, bottomY, px + pw, bottomY + 1, PANEL_BORDER);
 
-        String left = "§7持仓 §f" + StockClientStore.positions().size() + " §7笔";
-        text(left, px + 6, bottomY + 3, PageTheme.TEXT_DIM);
+        int y = bottomY + 3;
+        int x = px + 6;
+        int fieldW = Math.max(38, Math.min(62, pw / 7));
+        text("张数", x, y + 4, PageTheme.TEXT_DIM);
+        x += 24;
+        drawField(x, y, fieldW, 14, qtyText, focus == FOCUS_QTY, "张");
+        x += fieldW + 4;
+
+        int quickW = Math.max(24, Math.min(34, (pw - (x - px) - 126) / 3));
+        String[] quick = {"+1", "+10", "+100"};
+        for (int i = 0; i < quick.length; i++) {
+            drawSmallButton(x + i * (quickW + 2), y, quickW, 14, quick[i],
+                    mouseX, mouseY, PageTheme.BTN_ALT, PageTheme.BTN_ALT_HOVER);
+        }
+        x += 3 * (quickW + 2) + 4;
+
+        int buttonW = Math.max(48, (px + pw - 6 - x - 4) / 2);
+        drawBigButton(x, y - 1, buttonW, 18, "买入开多", mouseX, mouseY,
+                PageTheme.BTN_GOOD, PageTheme.BTN_GOOD_HOVER);
+        drawBigButton(x + buttonW + 4, y - 1, buttonW, 18, "卖出开空", mouseX, mouseY,
+                PageTheme.BTN_SELL, PageTheme.BTN_SELL_HOVER);
 
         long pnl = 0L;
         for (PositionView position : StockClientStore.positions()) {
             pnl += position.unrealized;
         }
         String sign = pnl >= 0L ? "+" : "";
-        String right = "浮盈 " + sign + money(pnl);
-        text(right, px + pw - 6 - textW(right), bottomY + 3,
-                pnl >= 0L ? PageTheme.STOCK_UP : PageTheme.STOCK_DOWN);
+        String left = "§7持仓 §f" + StockClientStore.positions().size() + " §7笔"
+                + "   §7浮盈 " + (pnl >= 0L ? "§a" : "§c") + sign + money(pnl);
+        text(left, px + 6, y + 22, PageTheme.TEXT_DIM);
+        String hint = "滚轮缩放 · 拖拽平移";
+        text(hint, px + pw - 6 - textW(hint), y + 22, PageTheme.TEXT_FAINT);
+    }
 
-        if (pw >= 300) {
-            String hint = "放大可交易";
-            text(hint, px + (pw - textW(hint)) / 2f, bottomY + 3, PageTheme.TEXT_FAINT);
+    private boolean clickCompactTrade(int mouseX, int mouseY) {
+        int y = bottomY + 3;
+        int x = px + 6 + 24;
+        int fieldW = Math.max(38, Math.min(62, pw / 7));
+        if (in(mouseX, mouseY, x, y, fieldW, 14)) {
+            focus = FOCUS_QTY;
+            return true;
         }
+        x += fieldW + 4;
+        int quickW = Math.max(24, Math.min(34, (pw - (x - px) - 126) / 3));
+        for (int i = 0; i < 3; i++) {
+            if (in(mouseX, mouseY, x + i * (quickW + 2), y, quickW, 14)) {
+                applyQuick(i);
+                return true;
+            }
+        }
+        x += 3 * (quickW + 2) + 4;
+        int buttonW = Math.max(48, (px + pw - 6 - x - 4) / 2);
+        if (in(mouseX, mouseY, x, y - 1, buttonW, 18)) {
+            sendOpen(1);
+            return true;
+        }
+        if (in(mouseX, mouseY, x + buttonW + 4, y - 1, buttonW, 18)) {
+            sendOpen(-1);
+            return true;
+        }
+        return false;
     }
 
     private void drawTooSmall() {
@@ -1019,7 +1064,7 @@ public final class StockPanel {
             return true;
         }
         if (compact) {
-            return false;
+            return clickCompactTrade(mouseX, mouseY);
         }
         if (clickRight(mouseX, mouseY)) {
             return true;

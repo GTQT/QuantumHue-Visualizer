@@ -44,6 +44,9 @@ public enum PauseShortcut {
     // 本模组自己的入口，没有对应的原版翻译键。
     SHOP(PauseAction.SHOP, null),
     NEWS(PauseAction.NEWS, null),
+    /** StructureLib entries; only added to the pause menu when StructureLib is installed. */
+    GUIDE(PauseAction.GUIDE, null),
+    PLAN(PauseAction.PLAN, null),
     /** Not a screen: shuts the client down.  Handled before {@link #create} is consulted. */
     QUIT(PauseAction.QUIT_GAME, null);
 
@@ -65,6 +68,8 @@ public enum PauseShortcut {
             switch (this) {
                 case SHOP: return "商店";
                 case NEWS: return "公告";
+                case GUIDE: return "指南";
+                case PLAN: return "产线";
                 default: return "关闭MC";
             }
         }
@@ -94,6 +99,9 @@ public enum PauseShortcut {
                 return new GuiShop(mc.player);
             case NEWS:
                 return new GuiAnnouncement();
+            case GUIDE:
+            case PLAN:
+                return null;
             case SNOOPER:
             default:
                 return new GuiSnooper(parent, mc.gameSettings);

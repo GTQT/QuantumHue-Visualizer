@@ -33,6 +33,9 @@ public enum PauseAction {
     OTHER,
     /** "Save and quit" / "Disconnect" — the right half of the arc band. */
     DISCONNECT,
+    /** Optional StructureLib destinations: GuideQT and PlanQT. */
+    GUIDE,
+    PLAN,
     /** Shut the game down entirely; there is no vanilla button for this, so the mod supplies it. */
     QUIT_GAME,
 
