@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
+import meowmel.quantumhue.ui.QhUi;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.renderer.GlStateManager;
@@ -300,9 +301,9 @@ public class ChatScreen extends GuiScreen {
         // === 半透明面板背景 ===
         int panelBg = ChatColors.PANEL_BG;
         int alpha = (int) (theme.panelAlpha() * anim);
-        Gui.drawRect(0, 0, panelRight(), height, ((alpha << 24) | (panelBg & 0x00FFFFFF)));
-        // 右边缘亮线
-        Gui.drawRect(panelRight() - 1, 0, panelRight(), height, ChatColors.PANEL_EDGE);
+        Gui.drawRect(0, 0, panelRight(), height, ((alpha << 24) | (QhUi.CARD & 0x00FFFFFF)));
+        Gui.drawRect(panelRight() - 1, 0, panelRight(), height, QhUi.EDGE);
+        Gui.drawRect(0, 0, panelRight(), 1, 0x22FFFFFF);
 
         drawSidebar(mouseX - slideX, mouseY);
         drawHeader(mouseX, mouseY);
@@ -335,8 +336,8 @@ public class ChatScreen extends GuiScreen {
         Gui.drawRect(sidebarW() - 1, 0, sidebarW(), height, ChatColors.SIDEBAR_DIVIDER);
 
         // 标题
-        Gui.drawRect(0, 0, sidebarW(), HEADER_H, ChatRender.withAlpha(ChatColors.HEADER_BG, surface));
-        Gui.drawRect(0, HEADER_H - 1, sidebarW(), HEADER_H, ChatColors.DIVIDER);
+        Gui.drawRect(0, 0, sidebarW(), HEADER_H, ChatRender.withAlpha(QhUi.HEAD, surface));
+        Gui.drawRect(0, HEADER_H - 1, sidebarW(), HEADER_H, QhUi.HAIRLINE);
         mc.fontRenderer.drawStringWithShadow("§lChat",
                 (sidebarW() - mc.fontRenderer.getStringWidth("Chat")) / 2, 10, ChatColors.ACCENT);
 
@@ -769,12 +770,13 @@ public class ChatScreen extends GuiScreen {
 
         int bubbleY = baseY + NAME_H;
 
-        // 气泡背景（描边 + 圆角填充）
-        int radius = theme.cornerRadius();
-        ChatRender.roundRect(bubbleX - 1, bubbleY - 1, bubbleX + bubbleW + 1, bubbleY + bubbleH + 1,
-                own ? ChatColors.BUBBLE_BORDER_OWN : ChatColors.BUBBLE_BORDER_OTHER, radius + 1);
-        ChatRender.roundRect(bubbleX, bubbleY, bubbleX + bubbleW, bubbleY + bubbleH,
-                own ? ChatColors.OWN_BUBBLE : ChatColors.OTHER_BUBBLE, radius);
+        // PlanQT message card instead of a rounded bubble: edge, fill, top light, bottom shadow,
+        // plus a 2px identity bar on the side the message belongs to.
+        QhUi.tile(bubbleX - 1, bubbleY - 1, bubbleW + 2, bubbleH + 2,
+                own ? ChatColors.OWN_BUBBLE : ChatColors.OTHER_BUBBLE,
+                own ? ChatColors.BUBBLE_BORDER_OWN : ChatColors.BUBBLE_BORDER_OTHER);
+        Gui.drawRect(own ? bubbleX + bubbleW - 1 : bubbleX - 1, bubbleY - 1,
+                (own ? bubbleX + bubbleW + 1 : bubbleX + 1), bubbleY + bubbleH + 1, own ? QhUi.GOLD : QhUi.CYAN);
 
         // 气泡文字 — FontRenderer 绘制文本（占位符留空），随后覆盖表情贴图
         for (int li = 0; li < lines.size(); li++) {
@@ -1002,10 +1004,8 @@ public class ChatScreen extends GuiScreen {
         int inputW = r - sidebarW() - PAD * 2 - 36;
         int inputY = barTop + (BAR_H - INPUT_H) / 2;
 
-        // 输入框背景
-        Gui.drawRect(inputX - 1, inputY - 1, inputX + inputW + 1, inputY, ChatColors.INPUT_BORDER);
-        Gui.drawRect(inputX - 1, inputY, inputX + inputW + 1, inputY + INPUT_H,
-                ChatRender.withAlpha(ChatColors.INPUT_BG, surface));
+        // PlanQT field: dark well, gold border while focused.
+        QhUi.field(inputX - 1, inputY, inputW + 2, INPUT_H + 1, inputField.isFocused());
 
         boolean hoverInput = mx >= inputX && mx < inputX + inputW && my >= inputY && my < inputY + INPUT_H;
         if (hoverInput || inputField.isFocused()) {
@@ -1037,7 +1037,8 @@ public class ChatScreen extends GuiScreen {
         // 发送按钮
         int sendX = r - PAD - 14, sendY = barTop + (BAR_H - 12) / 2;
         boolean hoverSend = mx >= sendX - 2 && mx < sendX + 14 && my >= sendY - 2 && my < sendY + 14;
-        Gui.drawRect(sendX - 2, sendY - 2, sendX + 14, sendY + 14, hoverSend ? ChatColors.SEND_HOVER : 0);
+        QhUi.keycap(sendX - 2, sendY - 2, 16, 16, hoverSend, true);
+        QhUi.keycapBorder(sendX - 2, sendY - 2, 16, 16, true);
         mc.fontRenderer.drawStringWithShadow("▶", sendX, sendY + 2, ChatColors.ACCENT);
     }
 
@@ -1058,9 +1059,7 @@ public class ChatScreen extends GuiScreen {
         int menuY = contextY - menuH;
         if (menuY < HEADER_H) menuY = contextY + 4;
 
-        Gui.drawRect(menuX, menuY, menuX + CTX_W, menuY + menuH, ChatColors.CONTEXT_BG);
-        Gui.drawRect(menuX, menuY, menuX + CTX_W, menuY + 1, ChatColors.DIVIDER);
-        Gui.drawRect(menuX, menuY + menuH - 1, menuX + CTX_W, menuY + menuH, ChatColors.DIVIDER);
+        QhUi.tile(menuX, menuY, CTX_W, menuH);
 
         // "复制文字"
         boolean hover1 = mx >= menuX && mx < menuX + CTX_W && my >= menuY && my < menuY + CTX_ITEM_H;

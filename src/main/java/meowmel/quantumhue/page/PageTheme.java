@@ -36,36 +36,36 @@ public final class PageTheme {
     // ================================================================ 固定的底色与文字
 
     public static final int DIM = 0x66000000;
-    public static final int BG_TOP = 0xF00D141F;
-    public static final int BG_BOT = 0xF00A1017;
+    public static final int BG_TOP = 0xF018191D;
+    public static final int BG_BOT = 0xF0121316;
     public static final int CONTENT_BG = 0x30000000;
 
-    public static final int TITLE = 0xFFE9FBFF;
-    public static final int TEXT = 0xFFCFE4EF;
-    public static final int TEXT_DIM = 0xFF93AFC0;
-    public static final int TEXT_FAINT = 0xFF6E8796;
+    public static final int TITLE = 0xFFE8E9EE;
+    public static final int TEXT = 0xFFC9CCD4;
+    public static final int TEXT_DIM = 0xFF9A9CA4;
+    public static final int TEXT_FAINT = 0xFF6C6E76;
 
     // ================================================================ 强调色（{@link #apply(int)} 重算）
 
     /** 强调色本身，页签指示条、输入框焦点、滚动条拖动块都用它。 */
-    public static int ACCENT = 0xFF00E5FF;
+    public static int ACCENT = 0xFFFFD257;
     /** 窗口外发光。 */
-    public static int GLOW = 0x1A00E5FF;
+    public static int GLOW = 0x1AFFD257;
     /** 窗口描边。 */
-    public static int BORDER = 0x6638D6FF;
+    public static int BORDER = 0x66FFD257;
     /** 窗口顶部的亮线。 */
-    public static int TOP_HIGHLIGHT = 0x59BCEFFF;
+    public static int TOP_HIGHLIGHT = 0x59FFE7A0;
     /** 标题栏分隔线、激活页签的顶线。 */
-    public static int HEADER_LINE = 0x8000E5FF;
+    public static int HEADER_LINE = 0x80FFD257;
     /** 四角括号。 */
-    public static int CORNER = 0x8000E5FF;
+    public static int CORNER = 0x80FFD257;
     /** 细分隔线。 */
-    public static int SEPARATOR = 0x3D00E5FF;
+    public static int SEPARATOR = 0x3DFFD257;
 
-    public static int SCROLL_TRACK = 0x2000E5FF;
-    public static int SCROLL_THUMB = 0xCC38D6FF;
-    public static int SCROLL_HOVER = 0xFF7CF3FF;
-    public static int SCROLL_DRAG = 0xFF00E5FF;
+    public static int SCROLL_TRACK = 0x20FFD257;
+    public static int SCROLL_THUMB = 0xCCD8B04A;
+    public static int SCROLL_HOVER = 0xFFFFE7A0;
+    public static int SCROLL_DRAG = 0xFFFFD257;
 
     /** 关闭键固定用红：它是“危险操作”，不属于配色。 */
     public static final int CLOSE_BG = 0x60FF5C6E;
@@ -73,22 +73,22 @@ public final class PageTheme {
     public static final int CLOSE_PRESS = 0xFFC9455A;
 
     /** 关闭键左侧的设置键。 */
-    public static int SETTINGS_BG = 0x4000E5FF;
-    public static int SETTINGS_HOVER = 0x9E00E5FF;
-    public static int SETTINGS_PRESS = 0xD000E5FF;
+    public static int SETTINGS_BG = 0x40FFD257;
+    public static int SETTINGS_HOVER = 0x9EFFD257;
+    public static int SETTINGS_PRESS = 0xD0FFD257;
 
-    public static int TAB_BG = 0x50132030;
-    public static int TAB_HOVER = 0x80203040;
-    public static int TAB_ACTIVE = 0xFF1B3A4A;
+    public static int TAB_BG = 0x501A1C20;
+    public static int TAB_HOVER = 0x802E3036;
+    public static int TAB_ACTIVE = 0xFF34363C;
 
-    public static final int ITEM_BG = 0xB00D141F;
-    public static int ITEM_HOVER = 0xD0162634;
-    public static int ITEM_SELECTED = 0xE01B3A4A;
-    public static int ITEM_DIVIDER = 0x33163A4A;
+    public static final int ITEM_BG = 0xB01A1C20;
+    public static int ITEM_HOVER = 0xD02E3036;
+    public static int ITEM_SELECTED = 0xE034363C;
+    public static int ITEM_DIVIDER = 0x3334363C;
 
-    public static final int FIELD_BG = 0xFF0A1017;
-    public static int FIELD_BORDER = 0x6638D6FF;
-    public static int FIELD_FOCUS = 0xFF00E5FF;
+    public static final int FIELD_BG = 0xFF141518;
+    public static int FIELD_BORDER = 0x66FFD257;
+    public static int FIELD_FOCUS = 0xFFFFD257;
 
     public static final int ACTION_BG = 0xC00D141F;
     public static int BTN_PRIMARY = 0xFF1E5A6E;

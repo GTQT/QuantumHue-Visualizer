@@ -8,6 +8,7 @@ import meowmel.quantumhue.market.TradeItem;
 import meowmel.quantumhue.market.client.ShopClientStore;
 import meowmel.quantumhue.network.PacketHandler;
 import meowmel.quantumhue.stock.client.StockClientStore;
+import meowmel.quantumhue.ui.QhUi;
 import meowmel.quantumhue.network.packet.MessageBuyItem;
 import meowmel.quantumhue.network.packet.MessageRemoveListing;
 import meowmel.quantumhue.network.packet.MessageSellItem;
@@ -41,7 +42,7 @@ import java.util.UUID;
 public class GuiShop extends PageScreen {
 
     private static final int SEARCH_H = 16;
-    private static final int ITEM_H = 48;
+    private static final int ITEM_H = 56;
     private static final int ACTION_H = 76;
     private static final int ACTION_BTN_H = 22;
     private static final int FIELD_H = 12;
@@ -596,33 +597,30 @@ public class GuiShop extends PageScreen {
                                  String rightTop, String rightBot,
                                  int x, int y, int w, int mouseX, int mouseY, boolean selected) {
         boolean hovered = in(mouseX, mouseY, x, y, w, ITEM_H);
-        int background = selected ? PageTheme.ITEM_SELECTED
-                : (hovered ? PageTheme.ITEM_HOVER : PageTheme.ITEM_BG);
-        drawRect(x, y, x + w, y + ITEM_H, background);
-        if (selected) {
-            drawRect(x, y, x + 2, y + ITEM_H, PageTheme.ACCENT);
-        }
+        if (selected || hovered) QhUi.tile(x + 2, y + 2, w - 4, ITEM_H - 4);
+        if (selected) QhUi.accentBar(x + 2, y + 2, ITEM_H - 4, true);
+        else if (hovered) QhUi.accentBar(x + 2, y + 2, ITEM_H - 4, false);
 
         if (!icon.isEmpty() && y + 16 > ly && y + 8 < ly + lh) {
-            drawRect(x + 7, y + 7, x + 39, y + 39, 0x18000000);
-            drawItem(icon, x + 11, y + 11);
+            QhUi.field(x + 7, y + 7, 32, 32, false);
+            drawItem(icon, x + 10, y + 10);
         }
 
-        int textX = x + 44;
-        drawClipped(name, textX, y + 7, 0xFFFFFF);
-        drawClipped(line1, textX, y + 20, PageTheme.TEXT_DIM);
-        drawClipped(line2, textX, y + 32, PageTheme.TEXT_DIM);
+        int textX = x + 47;
+        drawClipped(name, textX, y + 8, selected ? 0xFFFFFFFF : QhUi.TEXT);
+        drawClipped(line1, textX, y + 23, PageTheme.TEXT_DIM);
+        drawClipped(line2, textX, y + 36, PageTheme.TEXT_DIM);
 
         if (sub3 != null) {
-            drawClipped(sub3, x + w - 5 - fontRenderer.getStringWidth(sub3), y + 20, PageTheme.TEXT_FAINT);
+            drawClipped(sub3, x + w - 5 - fontRenderer.getStringWidth(sub3), y + 23, PageTheme.TEXT_FAINT);
         }
         if (rightTop != null) {
-            drawClipped(rightTop, x + w - 5 - fontRenderer.getStringWidth(rightTop), y + 7, 0xFFDDDDDD);
+            drawClipped(rightTop, x + w - 5 - fontRenderer.getStringWidth(rightTop), y + 8, QhUi.GOLD);
         }
         if (rightBot != null) {
-            drawClipped(rightBot, x + w - 5 - fontRenderer.getStringWidth(rightBot), y + 32, 0xFF55FF55);
+            drawClipped(rightBot, x + w - 5 - fontRenderer.getStringWidth(rightBot), y + 36, QhUi.GREEN);
         }
-        drawRect(x + 2, y + ITEM_H - 1, x + w - 2, y + ITEM_H, PageTheme.ITEM_DIVIDER);
+        QhUi.hairline(x + 2, y + ITEM_H - 1, w - 4);
         return hovered;
     }
 
@@ -636,7 +634,7 @@ public class GuiShop extends PageScreen {
         ItemStack held = player.getHeldItemMainhand();
         int iy = sellCardY();
         int cardH = 44;
-        drawRect(lx, iy, lx + lw, iy + cardH, PageTheme.ITEM_BG);
+        QhUi.tile(lx, iy, lw, cardH);
         if (!held.isEmpty()) {
             drawItem(held, lx + 10, iy + 6);
             text(held.getDisplayName(), lx + 38, iy + 8, 0xFFFFFF);
@@ -654,10 +652,8 @@ public class GuiShop extends PageScreen {
         int bh = 24;
         boolean canSell = !held.isEmpty();
         boolean hovered = in(mouseX, mouseY, bx, by, bw, bh);
-        int color = canSell
-                ? (hovered ? PageTheme.BTN_GOOD_HOVER : PageTheme.BTN_GOOD)
-                : 0xFF333340;
-        drawRect(bx, by, bx + bw, by + bh, color);
+        QhUi.keycap(bx, by, bw, bh, hovered, canSell);
+        QhUi.keycapBorder(bx, by, bw, bh, false);
         int textWidth = fontRenderer.getStringWidth("上架出售");
         text(canSell ? "§f上架出售" : "§8上架出售", bx + (bw - textWidth) / 2, by + 6,
                 canSell ? 0xFFFFFF : 0xFF666666);
@@ -730,8 +726,7 @@ public class GuiShop extends PageScreen {
 
     private void drawAction(int mouseX, int mouseY) {
         int panelWidth = Math.min(PageTheme.SIDE_COL_W, winWidth - PageTheme.PAD * 2);
-        drawRect(ax, ay, ax + panelWidth, ay + ACTION_H, PageTheme.ACTION_BG);
-        drawRect(ax, ay, ax + panelWidth, ay + 1, PageTheme.SEPARATOR);
+        QhUi.tile(ax, ay, panelWidth, ACTION_H);
 
         int buttonHeight = ACTION_BTN_H;
         int buttonY = actionBtnY();
@@ -744,13 +739,8 @@ public class GuiShop extends PageScreen {
         actionHover = in(mouseX, mouseY, buttonX, buttonY, buttonWidth, buttonHeight);
 
         boolean sellMode = currentTab == Tab.BUY_ORDERS;
-        int color;
-        if (sellMode) {
-            color = actionHover ? PageTheme.BTN_SELL_HOVER : PageTheme.BTN_SELL;
-        } else {
-            color = actionHover ? PageTheme.BTN_PRIMARY_HOVER : PageTheme.BTN_PRIMARY;
-        }
-        drawRect(buttonX, buttonY, buttonX + buttonWidth, buttonY + buttonHeight, color);
+        QhUi.keycap(buttonX, buttonY, buttonWidth, buttonHeight, actionHover, !sellMode);
+        QhUi.keycapBorder(buttonX, buttonY, buttonWidth, buttonHeight, !sellMode);
         String label = sellMode ? "出售给系统" : "购买";
         text(label, buttonX + (buttonWidth - fontRenderer.getStringWidth(label)) / 2,
                 buttonY + 5, 0xFFFFFF);
@@ -804,6 +794,10 @@ public class GuiShop extends PageScreen {
     }
 
     private void drawFieldBorder(GuiTextField field) {
+        QhUi.field(field.x - 1, field.y - 1, field.width + 2, field.height + 2, field.isFocused());
+    }
+
+    private void unusedOldFieldBorder(GuiTextField field) {
         int pad = 1;
         int color = field.isFocused() ? PageTheme.FIELD_FOCUS : PageTheme.FIELD_BORDER;
         drawRect(field.x - pad, field.y - pad, field.x + field.width + pad,

@@ -82,7 +82,7 @@ public final class ChatThemeSettings {
      * 其余五套分别借用商店页面的强调色，再配一套亮色，方便快速得到能用的底稿。
      */
     public static final Preset[] PRESETS = {
-            new Preset("深空", 0x6688CC, 0x0E0E16, 0x181830, 0x0E0E22, 0xDDDDDD, 0x999999),
+            new Preset("PlanQT", 0xFFD257, 0x141414, 0x23252A, 0x1A1C20, 0xE8E9EE, 0x9A9CA4),
             new Preset("量子青", 0x00E5FF, 0x0B1020, 0x123047, 0x0E1626, 0xE6F6FF, 0x8AA6B8),
             new Preset("鎏金", 0xFFD479, 0x191408, 0x3A2C10, 0x120F08, 0xFFF2D0, 0xB8A176),
             new Preset("青翠", 0x7BE38B, 0x0A160F, 0x123A22, 0x0C1A12, 0xE4FFE9, 0x93B39B),

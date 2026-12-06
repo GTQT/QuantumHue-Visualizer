@@ -1,6 +1,8 @@
 package meowmel.quantumhue.page;
 
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
+import meowmel.quantumhue.ui.QhUi;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
@@ -195,17 +197,14 @@ public abstract class PageScreen extends GuiScreen {
     }
 
     protected void drawChrome() {
-        drawRect(winX - 3, winY - 3, winX + winWidth + 3, winY + winHeight + 3, PageTheme.GLOW);
-        drawRect(winX - 1, winY - 1, winX + winWidth + 1, winY + winHeight + 1, PageTheme.BORDER);
-        drawGradientRect(winX, winY, winX + winWidth, winY + winHeight, PageTheme.BG_TOP, PageTheme.BG_BOT);
-        drawRect(winX + 1, winY, winX + winWidth - 1, winY + 1, PageTheme.TOP_HIGHLIGHT);
-        drawRect(winX + 1, winY + PageTheme.HEADER_H - 1, winX + winWidth - 1,
-                winY + PageTheme.HEADER_H, PageTheme.HEADER_LINE);
-        drawRect(winX + 1, winY + winHeight - 1, winX + winWidth - 1,
-                winY + winHeight, PageTheme.SEPARATOR);
-        drawCornerBrackets(winX, winY, winWidth, winHeight, 10, PageTheme.CORNER);
-        drawRect(contentX, contentY, contentX + contentWidth, contentY + contentHeight,
-                PageTheme.CONTENT_BG);
+        // One PlanQT card for the whole window: 1px edge, card fill, header band, sunken content well.
+        QhUi.card(winX, winY, winWidth, winHeight);
+        QhUi.head(winX + 1, winY + 1, winWidth - 2, PageTheme.HEADER_H - 1);
+        QhUi.hairline(winX + 1, winY + PageTheme.HEADER_H - 1, winWidth - 2);
+        QhUi.surface(contentX, contentY, contentWidth, contentHeight);
+        Gui.drawRect(winX + 1, winY + 1, winX + winWidth - 1, winY + 2, 0x22FFFFFF);
+        Gui.drawRect(winX + 1, winY + winHeight - 2, winX + winWidth - 1, winY + winHeight - 1,
+                0x55000000);
     }
 
     protected void drawHeader() {
@@ -243,10 +242,7 @@ public abstract class PageScreen extends GuiScreen {
         musicHover = in(mouseX, mouseY, musicX, musicY, PageTheme.CLOSE_SIZE, PageTheme.CLOSE_SIZE);
         int background = musicPressed ? PageTheme.SETTINGS_PRESS
                 : (musicHover ? PageTheme.SETTINGS_HOVER : PageTheme.SETTINGS_BG);
-        drawRect(musicX + 1, musicY, musicX + PageTheme.CLOSE_SIZE - 1,
-                musicY + PageTheme.CLOSE_SIZE, background);
-        drawRect(musicX, musicY + 1, musicX + PageTheme.CLOSE_SIZE,
-                musicY + PageTheme.CLOSE_SIZE - 1, background);
+        drawKeycap(musicX, musicY, PageTheme.CLOSE_SIZE, background);
 
         boolean playing = musicPlaying();
         int icon = musicHover || musicPressed ? 0xFFFFFFFF
@@ -267,10 +263,7 @@ public abstract class PageScreen extends GuiScreen {
         settingsHover = in(mouseX, mouseY, settingsX, settingsY, PageTheme.CLOSE_SIZE, PageTheme.CLOSE_SIZE);
         int background = settingsPressed ? PageTheme.SETTINGS_PRESS
                 : (settingsHover ? PageTheme.SETTINGS_HOVER : PageTheme.SETTINGS_BG);
-        drawRect(settingsX + 1, settingsY, settingsX + PageTheme.CLOSE_SIZE - 1,
-                settingsY + PageTheme.CLOSE_SIZE, background);
-        drawRect(settingsX, settingsY + 1, settingsX + PageTheme.CLOSE_SIZE,
-                settingsY + PageTheme.CLOSE_SIZE - 1, background);
+        drawKeycap(settingsX, settingsY, PageTheme.CLOSE_SIZE, background);
 
         int lineX = settingsX + 3;
         int lineW = PageTheme.CLOSE_SIZE - 6;
@@ -287,11 +280,7 @@ public abstract class PageScreen extends GuiScreen {
         closeHover = in(mouseX, mouseY, closeX, closeY, PageTheme.CLOSE_SIZE, PageTheme.CLOSE_SIZE);
         int background = closePressed ? PageTheme.CLOSE_PRESS
                 : (closeHover ? PageTheme.CLOSE_HOVER : PageTheme.CLOSE_BG);
-        // 用两个矩形拼出圆角感，和页签的直角语言区分开
-        drawRect(closeX + 1, closeY, closeX + PageTheme.CLOSE_SIZE - 1,
-                closeY + PageTheme.CLOSE_SIZE, background);
-        drawRect(closeX, closeY + 1, closeX + PageTheme.CLOSE_SIZE,
-                closeY + PageTheme.CLOSE_SIZE - 1, background);
+        drawKeycap(closeX, closeY, PageTheme.CLOSE_SIZE, background);
 
         String cross = "✕";
         int textW = fontRenderer.getStringWidth(cross);
@@ -300,6 +289,14 @@ public abstract class PageScreen extends GuiScreen {
                 closeX + (PageTheme.CLOSE_SIZE - textW) / 2f,
                 closeY + (PageTheme.CLOSE_SIZE - textH) / 2f,
                 closeHover ? 0xFFFFFFFF : PageTheme.TITLE, false);
+    }
+
+    /** PlanQT-style keycap: filled body, 1px top highlight and bottom shadow. */
+    protected void drawKeycap(int x, int y, int size, int background) {
+        drawRect(x + 1, y, x + size - 1, y + size, background);
+        drawRect(x, y + 1, x + size, y + size - 1, background);
+        drawRect(x + 1, y, x + size - 1, y + 1, 0x33FFFFFF);
+        drawRect(x + 1, y + size - 1, x + size - 1, y + size, 0x55000000);
     }
 
     /** 四角 L 形角标：两个页面统一的装饰语言。 */
@@ -321,14 +318,15 @@ public abstract class PageScreen extends GuiScreen {
     /** 右侧列的一枚页签；激活时左侧有 2px 强调条。 */
     protected void drawSideTab(int x, int y, int w, int h, String label, boolean active,
                                boolean hovered, int accent) {
-        int background = active ? PageTheme.TAB_ACTIVE
-                : (hovered ? PageTheme.TAB_HOVER : PageTheme.TAB_BG);
-        drawRect(x, y, x + w, y + h, background);
         if (active) {
-            drawRect(x, y, x + 2, y + h, accent);
-            drawRect(x, y, x + w, y + 1, PageTheme.HEADER_LINE);
+            QhUi.tile(x, y, w, h);
+            QhUi.accentBar(x, y, h, true);
+            drawRect(x + 2, y, x + w, y + 1, PageTheme.HEADER_LINE);
         } else if (hovered) {
-            drawRect(x, y, x + w, y + 1, PageTheme.BORDER);
+            QhUi.tile(x, y, w, h);
+            QhUi.accentBar(x, y, h, false);
+        } else {
+            QhUi.surface(x, y, w, h);
         }
         int textColor = active ? 0xFFFFFFFF : (hovered ? PageTheme.TEXT : PageTheme.TEXT_DIM);
         fontRenderer.drawString((active ? "§l" : "") + label, x + 9,

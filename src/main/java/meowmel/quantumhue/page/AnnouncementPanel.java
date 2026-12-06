@@ -2,6 +2,7 @@ package meowmel.quantumhue.page;
 
 import meowmel.quantumhue.notice.Announcement;
 import meowmel.quantumhue.notice.client.AnnouncementStore;
+import meowmel.quantumhue.ui.QhUi;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -16,7 +17,7 @@ import java.util.List;
 @SideOnly(Side.CLIENT)
 public final class AnnouncementPanel {
 
-    private static final int ROW_H = 28;
+    private static final int ROW_H = 44;
     private static final long CACHE_RETRY_MS = 5000L;
 
     private final GuiAnnouncement host;
@@ -85,7 +86,7 @@ public final class AnnouncementPanel {
         listX = x + 2;
         listY = y + 2;
         listH = Math.max(40, h - 4);
-        int listWidth = Math.max(120, Math.min(210, (int) (w * 0.40F)));
+        int listWidth = Math.max(140, Math.min(300, (int) (w * 0.34F)));
         if (w < 260) {
             listWidth = Math.max(80, w / 2);
         }
@@ -96,10 +97,10 @@ public final class AnnouncementPanel {
         detailW = Math.max(60, x + w - 2 - detailX);
         detailH = listH;
 
-        bodyX = detailX + 4;
-        bodyY = detailY + 30;
-        bodyW = Math.max(20, detailW - 10);
-        bodyH = Math.max(16, detailH - 34);
+        bodyY = detailY + 42;
+        bodyH = Math.max(16, detailH - 46);
+        bodyW = Math.min(720, Math.max(20, detailW - 16));
+        bodyX = detailX + (detailW - bodyW) / 2;
     }
 
     private void drawList(int mouseX, int mouseY) {
@@ -115,19 +116,16 @@ public final class AnnouncementPanel {
         for (Announcement item : items) {
             boolean selected = item.id.equals(selectedId);
             boolean hovered = inside(mouseX, mouseY, listX, rowY, listW, ROW_H);
-            if (selected) {
-                host.fill(listX, rowY, listW, ROW_H, PageTheme.ITEM_SELECTED);
-                host.fill(listX, rowY, 2, ROW_H, PageTheme.ACCENT);
-            } else if (hovered) {
-                host.fill(listX, rowY, listW, ROW_H, PageTheme.ITEM_HOVER);
-            }
+            if (selected || hovered) QhUi.tile(listX + 2, rowY + 2, listW - 4, ROW_H - 4);
+            if (selected) QhUi.accentBar(listX + 2, rowY + 2, ROW_H - 4, true);
+            else if (hovered) QhUi.accentBar(listX + 2, rowY + 2, ROW_H - 4, false);
 
             FontRenderer font = host.font();
-            String prefix = item.pinned ? "§6★ " : "";
-            String title = font.trimStringToWidth(prefix + item.title, listW - 14);
-            font.drawString(title, listX + 12, rowY + 5, PageTheme.TITLE, false);
-            String subtitle = font.trimStringToWidth(item.date + "  §8" + item.author, listW - 18);
-            font.drawString(subtitle, listX + 12, rowY + 16, PageTheme.TEXT_FAINT, false);
+            String prefix = item.pinned ? "★ " : "";
+            String title = font.trimStringToWidth(prefix + item.title, listW - 22);
+            font.drawString(title, listX + 12, rowY + 7, selected ? 0xFFFFFFFF : PageTheme.TITLE, false);
+            String subtitle = font.trimStringToWidth(item.date + "  " + item.author, listW - 22);
+            font.drawString(subtitle, listX + 12, rowY + 25, PageTheme.TEXT_FAINT, false);
             rowY += ROW_H;
         }
         host.endClip();
@@ -158,13 +156,14 @@ public final class AnnouncementPanel {
             return;
         }
 
+        QhUi.tile(detailX, detailY, detailW, detailH);
         FontRenderer font = host.font();
-        font.drawString(font.trimStringToWidth(selected.title, detailW - 8), detailX + 4, detailY + 4,
+        QhUi.accentBar(detailX + 4, detailY + 8, 20, true);
+        font.drawString(font.trimStringToWidth(selected.title, detailW - 32), detailX + 16, detailY + 9,
                 PageTheme.TITLE, true);
-        font.drawString(font.trimStringToWidth(
-                selected.date + "  §8" + selected.author, detailW - 8),
-                detailX + 4, detailY + 16, PageTheme.TEXT_DIM, false);
-        host.fill(detailX + 4, detailY + 26, detailW - 8, 1, PageTheme.SEPARATOR);
+        font.drawString(font.trimStringToWidth(selected.date + "  " + selected.author, detailW - 32),
+                detailX + 16, detailY + 25, PageTheme.TEXT_DIM, false);
+        QhUi.hairline(detailX + 12, detailY + 40, detailW - 24);
 
         List<String> lines = selected.parsedBody();
         int total = 0;

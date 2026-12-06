@@ -34,12 +34,12 @@ public final class PageThemeSettings {
      * （金、冰蓝、青翠、紫晶、珊瑚），两边切换时观感对得上。
      */
     public static final int[] ACCENTS = {
-            0x00E5FF, 0xFFD479, 0x6FB7FF, 0x7BE38B, 0xC79BFF, 0xFF8B7B
+            0xFFD257, 0x6FB7FF, 0x7BE38B, 0xC79BFF, 0xFF8B7B, 0x00E5FF
     };
 
     /** 与 {@link #ACCENTS} 一一对应的方案名，设置页显示用。 */
     public static final String[] ACCENT_NAMES = {
-            "量子青", "鎏金", "冰蓝", "青翠", "紫晶", "珊瑚"
+            "普朗克金", "冰蓝", "青翠", "紫晶", "珊瑚", "量子青"
     };
 
     private static final String FILE_NAME = "theme.json";

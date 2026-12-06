@@ -146,6 +146,7 @@ final class PageThemePanel {
                             boolean hovered, int base, int hoverColor, int textColor) {
         host.fill(x, y, w, BUTTON_H, hovered ? hoverColor : base);
         host.fill(x, y, w, 1, hovered ? PageTheme.ACCENT : PageTheme.SEPARATOR);
+        host.fill(x + 1, y + BUTTON_H - 1, w - 2, 1, 0x55000000);
         font.drawString(label, x + (w - font.getStringWidth(label)) / 2,
                 y + (BUTTON_H - font.FONT_HEIGHT) / 2 + 1, textColor, false);
     }

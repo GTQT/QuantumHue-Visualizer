@@ -3,6 +3,7 @@ package meowmel.quantumhue.chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
+import meowmel.quantumhue.ui.QhUi;
 import org.lwjgl.input.Keyboard;
 
 /**
@@ -58,13 +59,13 @@ final class ChatSettingsPanel {
     private static final int FOOTER_GAP = 10;
 
     // 固定色
-    private static final int PANEL_BG = 0xFF121A24;
-    private static final int HEADER_BG = 0xFF0C121A;
-    private static final int CARD_BG = 0xFF080D13;
-    private static final int BORDER = 0xFF2A3644;
-    private static final int TEXT = 0xFFE6EBF2;
-    private static final int TEXT_DIM = 0xFF8B97A8;
-    private static final int TEXT_FAINT = 0xFF5D6877;
+    private static final int PANEL_BG = 0xFF1A1C20;
+    private static final int HEADER_BG = 0xFF23252A;
+    private static final int CARD_BG = 0xFF141518;
+    private static final int BORDER = 0xFF34363C;
+    private static final int TEXT = 0xFFE8E9EE;
+    private static final int TEXT_DIM = 0xFF9A9CA4;
+    private static final int TEXT_FAINT = 0xFF6C6E76;
 
     private ChatScreen host;
     private FontRenderer font;
@@ -121,14 +122,9 @@ final class ChatSettingsPanel {
         // 模态遮罩：下面的聊天列表不响应鼠标
         Gui.drawRect(0, 0, host.width, host.height, 0xC0080B0F);
 
-        // 外发光 + 边框 + 主体
-        Gui.drawRect(panelX - 2, panelY - 2, panelX + panelW + 2, panelY + panelH + 2,
-                ChatRender.withAlpha(accent, 0x22));
-        Gui.drawRect(panelX - 1, panelY - 1, panelX + panelW + 1, panelY + panelH + 1, BORDER);
-        Gui.drawRect(panelX, panelY, panelX + panelW, panelY + panelH, PANEL_BG);
-        Gui.drawRect(panelX, panelY, panelX + panelW, panelY + 30, HEADER_BG);
-        Gui.drawRect(panelX + 1, panelY + 1, panelX + panelW - 1, panelY + 2,
-                ChatRender.withAlpha(accent, 0x66));
+        QhUi.card(panelX, panelY, panelW, panelH);
+        QhUi.head(panelX + 1, panelY + 1, panelW - 2, 29);
+        Gui.drawRect(panelX + 1, panelY + 1, panelX + panelW - 1, panelY + 2, 0x33FFFFFF);
 
         text("聊天设置", panelX + PAD, panelY + TITLE_Y, accent);
         text("配色、外观、布局与通知即时生效，自动保存", panelX + PAD + 64, panelY + TITLE_Y + 1, TEXT_FAINT);
@@ -153,17 +149,21 @@ final class ChatSettingsPanel {
             int ty = panelY + TABS_Y;
             boolean selected = tab == i;
             boolean hovered = in(mouseX, mouseY, tx, ty, TAB_W, TAB_H);
-            Gui.drawRect(tx, ty, tx + TAB_W, ty + TAB_H, selected ? CHAT_TAB_ACTIVE : HEADER_BG);
-            Gui.drawRect(tx, ty, tx + TAB_W, ty + 1, selected ? accent : BORDER);
-            if (hovered && !selected) {
-                Gui.drawRect(tx, ty, tx + TAB_W, ty + TAB_H, 0x14FFFFFF);
+            if (selected) {
+                QhUi.tile(tx, ty, TAB_W, TAB_H);
+                QhUi.accentBar(tx, ty, TAB_H, true);
+            } else if (hovered) {
+                QhUi.tile(tx, ty, TAB_W, TAB_H);
+                QhUi.accentBar(tx, ty, TAB_H, false);
+            } else {
+                QhUi.surface(tx, ty, TAB_W, TAB_H);
             }
             text(labels[i], tx + (TAB_W - font.getStringWidth(labels[i])) / 2, ty + 5,
                     selected ? TEXT : TEXT_DIM);
         }
     }
 
-    private static final int CHAT_TAB_ACTIVE = 0xFF1B2634;
+    private static final int CHAT_TAB_ACTIVE = 0xFF34363C;
 
     // ---------------------------------------------------------------- 配色页
 
@@ -327,7 +327,7 @@ final class ChatSettingsPanel {
         text("面板不透明度", x, rowY + 3, TEXT);
         int trackX = valueX;
         int trackW = panelX + panelW - PAD - valueX - 34;
-        Gui.drawRect(trackX, rowY, trackX + trackW, rowY + SLIDER_H, 0xFF06090D);
+        Gui.drawRect(trackX, rowY, trackX + trackW, rowY + SLIDER_H, 0xFF141518);
         frame(trackX - 1, rowY - 1, trackW + 2, SLIDER_H + 2, BORDER);
         int fill = (int) (trackW * (settings.panelOpacity() - 40) / 60f);
         fill = Math.max(0, Math.min(trackW, fill));
@@ -477,7 +477,7 @@ final class ChatSettingsPanel {
 
     private void drawValueSlider(int x, int y, int trackW, float ratio, String value, int accent) {
         ratio = Math.max(0f, Math.min(1f, ratio));
-        Gui.drawRect(x, y, x + trackW, y + SLIDER_H, 0xFF06090D);
+        Gui.drawRect(x, y, x + trackW, y + SLIDER_H, 0xFF141518);
         frame(x - 1, y - 1, trackW + 2, SLIDER_H + 2, BORDER);
         int fill = (int) (trackW * ratio);
         Gui.drawRect(x, y, x + fill, y + SLIDER_H, ChatRender.withAlpha(accent, 0xAA));
@@ -542,8 +542,9 @@ final class ChatSettingsPanel {
     }
 
     private void drawButton(int x, int y, int w, String label, boolean hovered, int bg, int textColor) {
-        Gui.drawRect(x, y, x + w, y + BUTTON_H, hovered ? 0xFF28374A : bg);
+        Gui.drawRect(x, y, x + w, y + BUTTON_H, hovered ? 0xFF2E3036 : bg);
         Gui.drawRect(x, y, x + w, y + 1, hovered ? TEXT : BORDER);
+        Gui.drawRect(x + 1, y + BUTTON_H - 1, x + w - 1, y + BUTTON_H, 0x55000000);
         text(label, x + (w - font.getStringWidth(label)) / 2, y + 5, textColor);
     }
 
