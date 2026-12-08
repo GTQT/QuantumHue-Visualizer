@@ -1,11 +1,13 @@
 package meowmel.quantumhue.network.packet;
 
+import gregtech.api.items.toolitem.ItemGTToolbelt.ToolStackHandler;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import meowmel.quantumhue.market.BuyOrder;
 import meowmel.quantumhue.market.MarketItem;
 import meowmel.quantumhue.market.TradeItem;
 import net.minecraft.init.Bootstrap;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -87,6 +89,33 @@ class MessageShopViewWireTest {
         assertEquals(order.totalBought, received.totalBought);
         assertEquals(order.isSystemOrder, received.isSystemOrder);
         assertDisplayStack(order.itemStack, received.itemStack);
+    }
+
+    @Test
+    void toolbeltPreviewIncludesOnlySelectedToolShareTag() {
+        String previewKey = "quantumhue:market_selected_tool";
+        ItemStack belt = new ItemStack(Items.LEATHER).setStackDisplayName("belt");
+        ItemStack selected = displayStack();
+        ToolStackHandler inventory = new ToolStackHandler(4);
+        inventory.setStackInSlot(0, new ItemStack(Items.DIAMOND_PICKAXE).setStackDisplayName("unselected-tool"));
+        inventory.setStackInSlot(2, selected);
+        inventory.setSelectedSlot(2);
+        NBTTagCompound originalInventory = inventory.serializeNBT();
+
+        ItemStack display = MessageShopView.ToolbeltDisplay.create(belt, inventory);
+        String wire = new String(display.getTagCompound().getByteArray(previewKey), StandardCharsets.ISO_8859_1);
+        assertTrue(wire.contains(PUBLIC_DISPLAY));
+        assertFalse(wire.contains(PRIVATE_CONTENTS));
+        assertFalse(wire.contains("unselected-tool"));
+        assertFalse(belt.getTagCompound().hasKey(previewKey));
+        assertEquals(originalInventory, inventory.serializeNBT());
+
+        ToolStackHandler received = new ToolStackHandler(4);
+        MessageShopView.ToolbeltDisplay.restore(display, received);
+        assertEquals(0, received.getSelectedSlot());
+        assertDisplayStack(selected, received.getSelectedStack());
+        assertTrue(received.getStackInSlot(2).isEmpty());
+        assertEquals(belt.getTagCompound(), display.getTagCompound());
     }
 
     private static MessageShopView roundTrip(MessageShopView original) {
