@@ -6,7 +6,6 @@ import meowmel.quantumhue.market.EconomyBridge;
 import meowmel.quantumhue.market.ShopDatabase;
 import meowmel.quantumhue.network.PacketHandler;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.ItemStack;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -71,29 +70,6 @@ public class MessageSellToOrder implements IMessage {
                 return;
             }
 
-            int total = 0;
-            for (int slot = 0; slot < player.inventory.getSizeInventory(); slot++) {
-                ItemStack stack = player.inventory.getStackInSlot(slot);
-                if (ItemStack.areItemsEqual(stack, order.itemStack)) {
-                    total += stack.getCount();
-                }
-            }
-            if (total < message.quantity) {
-                player.sendMessage(new TextComponentString(String.format(
-                        "§c物品不足，当前持有：%1$s", total)));
-                return;
-            }
-
-            int toRemove = message.quantity;
-            for (int slot = 0; slot < player.inventory.getSizeInventory() && toRemove > 0; slot++) {
-                ItemStack stack = player.inventory.getStackInSlot(slot);
-                if (ItemStack.areItemsEqual(stack, order.itemStack)) {
-                    int removed = Math.min(stack.getCount(), toRemove);
-                    stack.shrink(removed);
-                    toRemove -= removed;
-                }
-            }
-
             long earnings;
             try {
                 earnings = Math.multiplyExact(order.pricePerUnit, (long) message.quantity);
@@ -101,6 +77,14 @@ public class MessageSellToOrder implements IMessage {
                 player.sendMessage(new TextComponentString("§c价格溢出"));
                 return;
             }
+            int total = ShopDatabase.countMatching(player.inventory, order.itemStack);
+            if (total < message.quantity || !ShopDatabase.deductMatching(
+                    player.inventory, player.inventory.currentItem, order.itemStack, message.quantity)) {
+                player.sendMessage(new TextComponentString(String.format(
+                        "§c物品不足，当前持有：%1$s", total)));
+                return;
+            }
+
             if (EconomyBridge.available()) {
                 EconomyBridge.set(player, EconomyBridge.get(player) + earnings);
             }

@@ -71,43 +71,31 @@ public class CommandSell extends CommandBase {
             return;
         }
 
-        int total = count(player, held);
-        if (total < quantity) {
+        long listingValue;
+        try {
+            listingValue = Math.multiplyExact(pricePerUnit, (long) quantity);
+        } catch (ArithmeticException overflow) {
+            sender.sendMessage(new TextComponentString("§c价格溢出"));
+            return;
+        }
+
+        ItemStack prototype = held.copy();
+        prototype.setCount(1);
+        int total = ShopDatabase.countMatching(player.inventory, prototype);
+        if (total < quantity || !ShopDatabase.deductMatching(
+                player.inventory, player.inventory.currentItem, prototype, quantity)) {
             sender.sendMessage(new TextComponentString(String.format("§c物品不足，当前持有：%1$s", total)));
             return;
         }
 
-        String name = held.getDisplayName();
-        ItemStack selling = held.copy();
-        int toRemove = quantity;
-        for (int slot = 0; slot < player.inventory.getSizeInventory() && toRemove > 0; slot++) {
-            ItemStack stack = player.inventory.getStackInSlot(slot);
-            if (ItemStack.areItemsEqual(stack, held)) {
-                int removed = Math.min(stack.getCount(), toRemove);
-                stack.shrink(removed);
-                toRemove -= removed;
-            }
-        }
-
         ShopDatabase database = ShopDatabase.get(player.world);
-        database.addListing(new TradeItem(selling, pricePerUnit, quantity,
+        database.addListing(new TradeItem(prototype, pricePerUnit, quantity,
                 player.getUniqueID(), player.getName()));
 
-        sender.sendMessage(new TextComponentString(String.format("§a✓ 已上架：%1$s", name)));
+        sender.sendMessage(new TextComponentString(String.format("§a✓ 已上架：%1$s", prototype.getDisplayName())));
         sender.sendMessage(new TextComponentString(String.format(
                 "§7数量：§b%1$s §7| §7单价：§e%2$s §7| §7上架金额：§a%3$s",
-                quantity, pricePerUnit, pricePerUnit * quantity)));
-    }
-
-    private static int count(EntityPlayer player, ItemStack target) {
-        int total = 0;
-        for (int slot = 0; slot < player.inventory.getSizeInventory(); slot++) {
-            ItemStack stack = player.inventory.getStackInSlot(slot);
-            if (ItemStack.areItemsEqual(stack, target)) {
-                total += stack.getCount();
-            }
-        }
-        return total;
+                quantity, pricePerUnit, listingValue)));
     }
 
     @Override

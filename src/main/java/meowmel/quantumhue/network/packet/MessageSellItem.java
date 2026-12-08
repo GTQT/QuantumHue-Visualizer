@@ -59,36 +59,27 @@ public class MessageSellItem implements IMessage {
                 player.sendMessage(new TextComponentString("§c单价过高"));
                 return;
             }
-            ShopDatabase database = ShopDatabase.get(player.world);
-
-            int total = 0;
-            for (int slot = 0; slot < player.inventory.getSizeInventory(); slot++) {
-                ItemStack stack = player.inventory.getStackInSlot(slot);
-                if (ItemStack.areItemsEqual(stack, message.itemStack)) {
-                    total += stack.getCount();
-                }
+            ItemStack held = player.getHeldItemMainhand();
+            if (!ShopDatabase.matchesClientShareTag(held, message.itemStack)) {
+                player.sendMessage(new TextComponentString("§c手持物品已变化，请重新上架"));
+                return;
             }
-            if (total < message.quantity) {
+            ItemStack prototype = held.copy();
+            prototype.setCount(1);
+            int total = ShopDatabase.countMatching(player.inventory, prototype);
+            if (total < message.quantity || !ShopDatabase.deductMatching(
+                    player.inventory, player.inventory.currentItem, prototype, message.quantity)) {
                 player.sendMessage(new TextComponentString(String.format(
                         "§c物品不足，当前持有：%1$s", total)));
                 return;
             }
 
-            int toRemove = message.quantity;
-            for (int slot = 0; slot < player.inventory.getSizeInventory() && toRemove > 0; slot++) {
-                ItemStack stack = player.inventory.getStackInSlot(slot);
-                if (ItemStack.areItemsEqual(stack, message.itemStack)) {
-                    int removed = Math.min(stack.getCount(), toRemove);
-                    stack.shrink(removed);
-                    toRemove -= removed;
-                }
-            }
-
-            database.addListing(new TradeItem(message.itemStack, message.pricePerUnit, message.quantity,
+            ShopDatabase database = ShopDatabase.get(player.world);
+            database.addListing(new TradeItem(prototype, message.pricePerUnit, message.quantity,
                     player.getUniqueID(), player.getName()));
             player.sendMessage(new TextComponentString(String.format(
                     "§a✓ 已上架：%1$s ×%2$s，单价 %3$s 货币",
-                    message.itemStack.getDisplayName(), message.quantity, message.pricePerUnit)));
+                    prototype.getDisplayName(), message.quantity, message.pricePerUnit)));
         }
     }
 }

@@ -1,18 +1,27 @@
 package meowmel.quantumhue.network.packet;
 
+import gregtech.api.items.toolitem.ItemGTToolbelt;
+import gregtech.api.items.toolitem.ItemGTToolbelt.ToolStackHandler;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import meowmel.quantumhue.market.BuyOrder;
 import meowmel.quantumhue.market.SystemShopCatalog;
 import meowmel.quantumhue.market.TradeItem;
 import meowmel.quantumhue.market.client.ShopClientStore;
 import meowmel.quantumhue.page.GuiShop;
 import net.minecraft.client.Minecraft;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraftforge.items.CapabilityItemHandler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +34,8 @@ import java.util.UUID;
  * {@link ShopClientStore} 后，界面再从那里取数。
  */
 public class MessageShopView implements IMessage {
+
+    private static final ResourceLocation TOOLBELT_ID = new ResourceLocation("gregtech", "toolbelt");
 
     public enum Kind {
         /** 浏览列表的第一页：替换现有列表。 */
@@ -126,11 +137,11 @@ public class MessageShopView implements IMessage {
         }
         buf.writeInt(listings.size());
         for (TradeItem item : listings) {
-            ByteBufUtils.writeTag(buf, item.writeToNBT());
+            writeListing(buf, item);
         }
         buf.writeInt(buyOrders.size());
         for (BuyOrder order : buyOrders) {
-            ByteBufUtils.writeTag(buf, order.writeToNBT());
+            writeBuyOrder(buf, order);
         }
         catalog.write(buf);
     }
@@ -148,13 +159,173 @@ public class MessageShopView implements IMessage {
         }
         int size = buf.readInt();
         for (int i = 0; i < size; i++) {
-            listings.add(new TradeItem(ByteBufUtils.readTag(buf)));
+            listings.add(readListing(buf));
         }
         size = buf.readInt();
         for (int i = 0; i < size; i++) {
-            buyOrders.add(new BuyOrder(ByteBufUtils.readTag(buf)));
+            buyOrders.add(readBuyOrder(buf));
         }
         catalog = SystemShopCatalog.read(buf);
+    }
+
+    private static ItemStack displayStackForWire(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        if (isGregTechToolbelt(stack)) {
+            return ToolbeltDisplay.create(stack);
+        }
+        return singleStack(stack);
+    }
+
+    private static ItemStack singleStack(ItemStack stack) {
+        if (stack.getCount() == 1) {
+            return stack;
+        }
+        ItemStack copy = stack.copy();
+        copy.setCount(1);
+        return copy;
+    }
+
+    private static void writeListing(ByteBuf buf, TradeItem item) {
+        buf.writeLong(item.id.getMostSignificantBits());
+        buf.writeLong(item.id.getLeastSignificantBits());
+        ByteBufUtils.writeItemStack(buf, displayStackForWire(item.itemStack));
+        buf.writeLong(item.pricePerUnit);
+        buf.writeInt(item.quantity);
+        UUID sellerId = item.sellerUUID == null ? BuyOrder.SYSTEM_SELLER_UUID : item.sellerUUID;
+        buf.writeLong(sellerId.getMostSignificantBits());
+        buf.writeLong(sellerId.getLeastSignificantBits());
+        ByteBufUtils.writeUTF8String(buf, item.sellerName == null ? "" : item.sellerName);
+        buf.writeLong(item.createTime);
+        buf.writeLong(item.expireTime);
+    }
+
+    private static TradeItem readListing(ByteBuf buf) {
+        UUID id = new UUID(buf.readLong(), buf.readLong());
+        ItemStack stack = ByteBufUtils.readItemStack(buf);
+        long price = buf.readLong();
+        int quantity = buf.readInt();
+        UUID sellerId = new UUID(buf.readLong(), buf.readLong());
+        String sellerName = ByteBufUtils.readUTF8String(buf);
+        long createTime = buf.readLong();
+        long expireTime = buf.readLong();
+
+        TradeItem listing = new TradeItem(stack, price, quantity, sellerId, sellerName);
+        listing.id = id;
+        listing.createTime = createTime;
+        listing.expireTime = expireTime;
+        restoreDisplayStack(listing.itemStack);
+        return listing;
+    }
+
+    private static void writeBuyOrder(ByteBuf buf, BuyOrder order) {
+        buf.writeLong(order.id.getMostSignificantBits());
+        buf.writeLong(order.id.getLeastSignificantBits());
+        ByteBufUtils.writeItemStack(buf, displayStackForWire(order.itemStack));
+        buf.writeLong(order.pricePerUnit);
+        buf.writeInt(order.quantity);
+        buf.writeInt(order.totalBought);
+        buf.writeLong(order.createTime);
+        buf.writeLong(order.expireTime);
+        buf.writeBoolean(order.isSystemOrder);
+    }
+
+    private static BuyOrder readBuyOrder(ByteBuf buf) {
+        UUID id = new UUID(buf.readLong(), buf.readLong());
+        ItemStack stack = ByteBufUtils.readItemStack(buf);
+        long price = buf.readLong();
+        int quantity = buf.readInt();
+        int totalBought = buf.readInt();
+        long createTime = buf.readLong();
+        long expireTime = buf.readLong();
+        boolean isSystemOrder = buf.readBoolean();
+
+        BuyOrder order = new BuyOrder(stack, price, quantity, isSystemOrder);
+        order.id = id;
+        order.totalBought = totalBought;
+        order.createTime = createTime;
+        order.expireTime = expireTime;
+        restoreDisplayStack(order.itemStack);
+        return order;
+    }
+
+    private static void restoreDisplayStack(ItemStack stack) {
+        if (stack.hasTagCompound() && isGregTechToolbelt(stack)) {
+            ToolbeltDisplay.restore(stack);
+        }
+    }
+
+    private static boolean isGregTechToolbelt(ItemStack stack) {
+        return TOOLBELT_ID.equals(stack.getItem().getRegistryName())
+                && Loader.isModLoaded("gregtech") && ToolbeltDisplay.isToolbelt(stack);
+    }
+
+    static final class ToolbeltDisplay {
+
+        private static final String PREVIEW_KEY = "quantumhue:market_selected_tool";
+
+        private ToolbeltDisplay() {}
+
+        private static boolean isToolbelt(ItemStack stack) {
+            return stack.getItem() instanceof ItemGTToolbelt;
+        }
+
+        private static ToolStackHandler getHandler(ItemStack stack) {
+            return (ToolStackHandler) stack.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null);
+        }
+
+        private static ItemStack create(ItemStack stack) {
+            return create(stack, getHandler(stack));
+        }
+
+        static ItemStack create(ItemStack stack, ToolStackHandler handler) {
+            ItemStack display = new ItemStack(stack.getItem(), 1, stack.getMetadata());
+            NBTTagCompound tag = stack.hasTagCompound() ? stack.getTagCompound().copy() : new NBTTagCompound();
+            tag.removeTag(PREVIEW_KEY);
+            ItemStack tool = handler.getSelectedStack();
+            if (!tool.isEmpty() && !isToolbelt(tool)) {
+                ByteBuf preview = Unpooled.buffer();
+                try {
+                    ByteBufUtils.writeItemStack(preview, singleStack(tool));
+                    byte[] bytes = new byte[preview.readableBytes()];
+                    preview.readBytes(bytes);
+                    tag.setByteArray(PREVIEW_KEY, bytes);
+                } finally {
+                    preview.release();
+                }
+            }
+            if (!tag.isEmpty()) {
+                display.setTagCompound(tag);
+            }
+            return display;
+        }
+
+        private static void restore(ItemStack display) {
+            restore(display, getHandler(display));
+        }
+
+        static void restore(ItemStack display, ToolStackHandler handler) {
+            NBTTagCompound tag = display.getTagCompound();
+            if (!tag.hasKey(PREVIEW_KEY, Constants.NBT.TAG_BYTE_ARRAY)) {
+                return;
+            }
+            byte[] bytes = tag.getByteArray(PREVIEW_KEY);
+            tag.removeTag(PREVIEW_KEY);
+            if (tag.isEmpty()) {
+                display.setTagCompound(null);
+            }
+            ByteBuf preview = Unpooled.wrappedBuffer(bytes);
+            try {
+                ItemStack tool = ByteBufUtils.readItemStack(preview);
+                if (!tool.isEmpty()) {
+                    handler.setStackInSlot(0, tool);
+                    handler.setSelectedSlot(0);
+                }
+            } finally {
+                preview.release();
+            }
+        }
     }
 
     // ================================================================ 客户端处理

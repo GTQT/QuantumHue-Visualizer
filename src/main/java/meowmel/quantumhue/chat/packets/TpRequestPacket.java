@@ -1,7 +1,6 @@
 package meowmel.quantumhue.chat.packets;
 
 import io.netty.buffer.ByteBuf;
-import meowmel.quantumhue.network.PacketHandler;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraftforge.fml.common.FMLCommonHandler;
@@ -10,7 +9,9 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * 传送请求包 — 客户端右键头像 → C→S → 服务端通知目标
@@ -132,10 +133,26 @@ public class TpRequestPacket implements IMessage {
                 return true;
             }
 
-            // 执行传送
-            requester.connection.setPlayerLocation(
-                    target.posX, target.posY, target.posZ,
-                    target.rotationYaw, target.rotationPitch);
+            int targetDim = target.dimension;
+            double destX = target.posX;
+            double destY = target.posY;
+            double destZ = target.posZ;
+            float destYaw = target.rotationYaw;
+            float destPitch = target.rotationPitch;
+
+            if (requester.isRiding()) requester.dismountRidingEntity();
+            if (requester.isBeingRidden()) requester.removePassengers();
+
+            if (requester.dimension != targetDim) {
+                requester.changeDimension(targetDim, (world, entity, yaw) ->
+                        entity.setLocationAndAngles(destX, destY, destZ, destYaw, destPitch));
+                if (requester.dimension != targetDim || requester.world != target.world) {
+                    requester.sendMessage(new TextComponentString("§c[Tp] 跨维度传送被阻止"));
+                    return true;
+                }
+            }
+
+            requester.connection.setPlayerLocation(destX, destY, destZ, destYaw, destPitch);
             requester.sendMessage(new TextComponentString(
                     "§a[Tp] 已传送到 " + target.getName() + " 身边"));
             target.sendMessage(new TextComponentString(
