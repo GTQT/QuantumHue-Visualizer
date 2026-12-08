@@ -7,6 +7,7 @@ import meowmel.quantumhue.market.TradeItem;
 import meowmel.quantumhue.market.client.ShopClientStore;
 import meowmel.quantumhue.page.GuiShop;
 import net.minecraft.client.Minecraft;
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
@@ -126,11 +127,11 @@ public class MessageShopView implements IMessage {
         }
         buf.writeInt(listings.size());
         for (TradeItem item : listings) {
-            ByteBufUtils.writeTag(buf, item.writeToNBT());
+            writeListing(buf, item);
         }
         buf.writeInt(buyOrders.size());
         for (BuyOrder order : buyOrders) {
-            ByteBufUtils.writeTag(buf, order.writeToNBT());
+            writeBuyOrder(buf, order);
         }
         catalog.write(buf);
     }
@@ -148,13 +149,86 @@ public class MessageShopView implements IMessage {
         }
         int size = buf.readInt();
         for (int i = 0; i < size; i++) {
-            listings.add(new TradeItem(ByteBufUtils.readTag(buf)));
+            listings.add(readListing(buf));
         }
         size = buf.readInt();
         for (int i = 0; i < size; i++) {
-            buyOrders.add(new BuyOrder(ByteBufUtils.readTag(buf)));
+            buyOrders.add(readBuyOrder(buf));
         }
         catalog = SystemShopCatalog.read(buf);
+    }
+
+    private static ItemStack displayStackForWire(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        if (stack.getCount() == 1) {
+            return stack;
+        }
+        ItemStack copy = stack.copy();
+        copy.setCount(1);
+        return copy;
+    }
+
+    private static void writeListing(ByteBuf buf, TradeItem item) {
+        buf.writeLong(item.id.getMostSignificantBits());
+        buf.writeLong(item.id.getLeastSignificantBits());
+        ByteBufUtils.writeItemStack(buf, displayStackForWire(item.itemStack));
+        buf.writeLong(item.pricePerUnit);
+        buf.writeInt(item.quantity);
+        UUID sellerId = item.sellerUUID == null ? BuyOrder.SYSTEM_SELLER_UUID : item.sellerUUID;
+        buf.writeLong(sellerId.getMostSignificantBits());
+        buf.writeLong(sellerId.getLeastSignificantBits());
+        ByteBufUtils.writeUTF8String(buf, item.sellerName == null ? "" : item.sellerName);
+        buf.writeLong(item.createTime);
+        buf.writeLong(item.expireTime);
+    }
+
+    private static TradeItem readListing(ByteBuf buf) {
+        UUID id = new UUID(buf.readLong(), buf.readLong());
+        ItemStack stack = ByteBufUtils.readItemStack(buf);
+        long price = buf.readLong();
+        int quantity = buf.readInt();
+        UUID sellerId = new UUID(buf.readLong(), buf.readLong());
+        String sellerName = ByteBufUtils.readUTF8String(buf);
+        long createTime = buf.readLong();
+        long expireTime = buf.readLong();
+
+        TradeItem listing = new TradeItem(stack, price, quantity, sellerId, sellerName);
+        listing.id = id;
+        listing.createTime = createTime;
+        listing.expireTime = expireTime;
+        return listing;
+    }
+
+    private static void writeBuyOrder(ByteBuf buf, BuyOrder order) {
+        buf.writeLong(order.id.getMostSignificantBits());
+        buf.writeLong(order.id.getLeastSignificantBits());
+        ByteBufUtils.writeItemStack(buf, displayStackForWire(order.itemStack));
+        buf.writeLong(order.pricePerUnit);
+        buf.writeInt(order.quantity);
+        buf.writeInt(order.totalBought);
+        buf.writeLong(order.createTime);
+        buf.writeLong(order.expireTime);
+        buf.writeBoolean(order.isSystemOrder);
+    }
+
+    private static BuyOrder readBuyOrder(ByteBuf buf) {
+        UUID id = new UUID(buf.readLong(), buf.readLong());
+        ItemStack stack = ByteBufUtils.readItemStack(buf);
+        long price = buf.readLong();
+        int quantity = buf.readInt();
+        int totalBought = buf.readInt();
+        long createTime = buf.readLong();
+        long expireTime = buf.readLong();
+        boolean isSystemOrder = buf.readBoolean();
+
+        BuyOrder order = new BuyOrder(stack, price, quantity, isSystemOrder);
+        order.id = id;
+        order.totalBought = totalBought;
+        order.createTime = createTime;
+        order.expireTime = expireTime;
+        return order;
     }
 
     // ================================================================ 客户端处理

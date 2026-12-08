@@ -2,6 +2,7 @@ package meowmel.quantumhue.market;
 
 import meowmel.quantumhue.QuantumHue;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
@@ -294,8 +295,25 @@ public class ShopDatabase extends WorldSavedData {
     }
 
     public static boolean matchesClientShareTag(ItemStack serverStack, ItemStack clientStack) {
-        return !serverStack.isEmpty() && !clientStack.isEmpty() && ItemStack.areItemsEqual(serverStack, clientStack)
-                && ItemStack.areItemStackShareTagsEqual(serverStack, clientStack);
+        if (serverStack.isEmpty() || clientStack.isEmpty() || !ItemStack.areItemsEqual(serverStack, clientStack)) {
+            return false;
+        }
+        return ItemStack.areItemStackShareTagsEqual(serverStack, clientStack)
+                || ItemStack.areItemStackShareTagsEqual(projectShareTag(serverStack), clientStack);
+    }
+
+    private static ItemStack projectShareTag(ItemStack stack) {
+        Item item = stack.getItem();
+        NBTTagCompound shareTag = null;
+        if (item.isDamageable() || item.getShareTag()) {
+            NBTTagCompound raw = item.getNBTShareTag(stack);
+            if (raw != null) {
+                shareTag = raw.copy();
+            }
+        }
+        ItemStack projected = new ItemStack(item, 1, stack.getMetadata());
+        item.readNBTShareTag(projected, shareTag);
+        return projected;
     }
 
     public static int countMatching(IInventory inventory, ItemStack prototype) {
