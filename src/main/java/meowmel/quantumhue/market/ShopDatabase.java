@@ -1,6 +1,7 @@
 package meowmel.quantumhue.market;
 
 import meowmel.quantumhue.QuantumHue;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
@@ -280,11 +281,62 @@ public class ShopDatabase extends WorldSavedData {
     public List<BuyOrder> getOrdersForItem(ItemStack stack) {
         List<BuyOrder> result = new ArrayList<>();
         for (BuyOrder order : getAllBuyOrders()) {
-            if (ItemStack.areItemsEqual(order.itemStack, stack)) {
+            if (matchesExact(order.itemStack, stack)) {
                 result.add(order);
             }
         }
         return result;
+    }
+
+    public static boolean matchesExact(ItemStack a, ItemStack b) {
+        return !a.isEmpty() && !b.isEmpty() && ItemStack.areItemsEqual(a, b)
+                && ItemStack.areItemStackTagsEqual(a, b);
+    }
+
+    public static boolean matchesClientShareTag(ItemStack serverStack, ItemStack clientStack) {
+        return !serverStack.isEmpty() && !clientStack.isEmpty() && ItemStack.areItemsEqual(serverStack, clientStack)
+                && ItemStack.areItemStackShareTagsEqual(serverStack, clientStack);
+    }
+
+    public static int countMatching(IInventory inventory, ItemStack prototype) {
+        int total = 0;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (matchesExact(stack, prototype)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public static boolean deductMatching(IInventory inventory, int preferredSlot, ItemStack prototype, int quantity) {
+        if (quantity <= 0 || countMatching(inventory, prototype) < quantity) {
+            return false;
+        }
+
+        int remaining = quantity;
+        int size = inventory.getSizeInventory();
+        if (preferredSlot >= 0 && preferredSlot < size) {
+            remaining -= deductFromSlot(inventory, preferredSlot, prototype, remaining);
+        }
+        for (int slot = 0; slot < size && remaining > 0; slot++) {
+            if (slot != preferredSlot) {
+                remaining -= deductFromSlot(inventory, slot, prototype, remaining);
+            }
+        }
+        return true;
+    }
+
+    private static int deductFromSlot(IInventory inventory, int slot, ItemStack prototype, int remaining) {
+        ItemStack stack = inventory.getStackInSlot(slot);
+        if (!matchesExact(stack, prototype)) {
+            return 0;
+        }
+        if (stack.getCount() <= remaining) {
+            inventory.setInventorySlotContents(slot, ItemStack.EMPTY);
+            return stack.getCount();
+        }
+        return inventory.decrStackSize(slot, remaining).getCount();
     }
 
     // ================================================================ 系统商店库存
