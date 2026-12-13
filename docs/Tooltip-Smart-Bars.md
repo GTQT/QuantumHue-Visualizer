@@ -57,6 +57,22 @@ GT 的电力 tooltip 已从「`%,d/%,d EU - Tier %s`」改成标准写法，额�
 流体单元、木桶等容器把流体名作为条内标签（空容器回退到 `fluid.empty`）；喷漆罐则把
 「剩余次数」补成「剩余 / 上限」，这样都能被严格格式识别。
 
+## AE2 兼容
+
+AE2 的部分物品 tooltip 不是严格格式，且不修改它的 lang。QuantumHue 在内容解析前做一层
+纯文本归一化，只依赖 AE2 的本地化键，不引用任何 AE2 类，因此不需要新增依赖：
+
+| AE2 原始行 | 归一化后 |
+| --- | --- |
+| `Stored Energy: 1.5k/2.0k AE (75%)` | `Stored Energy: 1500 / 2000 AE` |
+| `123 Bytes Used / 456` | `Bytes Used: 123 / 456` |
+| `123 of 456 Types` | `Types: 123 / 456` |
+| `123 / 456 类型` | `类型: 123 / 456` |
+
+- 能量行的 `k/M/G/T/P/E` 缩写会展开成普通数字，百分比尾注会移除；
+- 只在检测到 `ae2` 且 `Tooltip Smart Bars → AE2 兼容` 开启时生效；
+- 归一化副本只用于检测；默认显示 bar，按住 Shift 时仍显示 AE2 原始纯文字。
+
 ## 位置与排版
 
 - 数值条固定绘制在正文第一条的位置：物品名 → 模组名 → 空行 → **数值条** → 其余正文。
@@ -90,7 +106,7 @@ GT 的电力 tooltip 已从「`%,d/%,d EU - Tier %s`」改成标准写法，额�
 
 | 标签关键词 | 颜色 |
 | --- | --- |
-| 能量 / 电量 / EU / FE / RF / energy / power / charge | 青蓝 `#3FB6E8` |
+| 能量 / 能源 / 电量 / EU / FE / RF / energy / power / charge | 青蓝 `#3FB6E8` |
 | 温度 / 热量 / heat / temp | 橙 `#E8663C` |
 | 耐久 / durability | 绿 `#5FC85F` |
 | 血量 / 生命 / health / hp | 红 `#D9564D` |
@@ -107,7 +123,8 @@ GT 的电力 tooltip 已从「`%,d/%,d EU - Tier %s`」改成标准写法，额�
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | 启用 | `true` | 总开关；关闭后所有行保持原文字 |
-| 最大数量 | `3` | 单次最多替换几条（1~8） |
+| AE2 兼容 | `true` | 归一化 AE2 的 Stored Energy / Bytes Used / Types 等非标准数值行 |
+| 最大数量 | `4` | 单次最多替换几条（1~8）；AE 便携元件同时有能源/字节/类型/耐久 4 条 |
 | 条高 | `8` | 像素（8~12） |
 | 条间距 | `4` | 像素（0~8），同时作为最后一条与正文的留白 |
 | 显示数值 | `true` | 条内「当前值 / 最大值 单位」 |
@@ -121,6 +138,7 @@ GT 的电力 tooltip 已从「`%,d/%,d EU - Tier %s`」改成标准写法，额�
 | `meowmel.quantumhue.tooltips.bars.SmartBar` | 单条数据：标签、原始数值文本、单位、比例、语义色 |
 | `meowmel.quantumhue.tooltips.bars.SmartBarDetector` | 正则识别、数值解析、上限控制、关键词配色；返回“剩余正文行 + 数值条列表” |
 | `meowmel.quantumhue.tooltips.bars.SmartBarRenderer` | 统一提供条高/间距/最小宽度，并负责边框、底槽、填充与条内文字绘制 |
+| `meowmel.quantumhue.tooltips.compat.Ae2TooltipNormalizer` | 把 AE2 的非标准数值行转成「标签: 当前值 / 最大值」，不依赖 AE2 类 |
 | `TooltipContentExtractor` | 在换行之前调用检测器，把结果写进 `TooltipContent` |
 | `TooltipContent` | 持有 `smartBars`、默认正文 `remainingLines`、Shift 完整正文 `plainLines` 与当前模式 |
 | `TooltipLayoutManager` | 宽度兜底与高度累加；Shift 模式下不累加条高 |
@@ -133,6 +151,8 @@ GT 的电力 tooltip 已从「`%,d/%,d EU - Tier %s`」改成标准写法，额�
 - 检查普通物品（无比值行）时不应出现空条，面板高度不应变化。
 - 检查一条比值行时：原文字消失，条出现在正文第一条，条内文字不溢出、不压住正文。
 - 检查多条比值行时：按原出现顺序排列，超过上限的行保留原文。
+- 安装 AE2 后检查能量物品与存储元件：Stored Energy、Bytes Used、Types 应变成 bar；关闭
+  `AE2 兼容` 后恢复 AE2 原始文案。
 - 按住 Shift 时：数值条消失，原比值行按原顺序以纯文字显示；松开 Shift 后条恢复。
 - 内容超长触发分页时：默认模式数值条始终显示在第一页顶部，翻页只切换正文；Shift 模式下
   按完整正文分页，不占条高。

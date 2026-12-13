@@ -162,8 +162,8 @@ public final class SmartBarDetector {
     private static int colorForLabel(String label) {
         String key = label.toLowerCase(Locale.ROOT);
 
-        // 能量类：GT 的 EU、FE、RF 与通用 energy/power/charge
-        if (containsAny(key, "能量", "电量", "电力", "焦耳", "energy", "power", "joule", "charge")
+        // 能量类：GT 的 EU、FE、RF 与通用 energy/power/charge，AE 的「能源」
+        if (containsAny(key, "能量", "能源", "电量", "电力", "焦耳", "energy", "power", "joule", "charge")
                 || equalsAny(key, "eu", "eu/t", "fe", "fe/t", "rf", "rf/t")) {
             return 0xFF3FB6E8;
         }

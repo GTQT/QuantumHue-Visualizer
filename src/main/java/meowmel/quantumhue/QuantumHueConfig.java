@@ -445,13 +445,24 @@ public class QuantumHueConfig {
         public boolean enabled = true;
 
         @Config.Comment({
+                "对 Applied Energistics 2 的数值 tooltip 做兼容归一化",
+                "例如「Stored Energy: 1.5k/2.0k AE (75%)」「123 Bytes Used / 456」",
+                "「123 of 456 Types」会在显示前转成「标签: 数值 / 数值」标准格式",
+                "不引用 AE2 类，未安装 AE2 时自动跳过",
+                "true: 启用",
+                "false: 保持 AE2 原始文案"
+        })
+        @Config.Name("AE2 兼容")
+        public boolean ae2Compat = true;
+
+        @Config.Comment({
                 "最多替换多少条",
                 "超出的比值行保持原文字，避免一页说明被全部吞掉",
                 "范围: 1 ~ 8"
         })
         @Config.RangeInt(min = 1, max = 8)
         @Config.Name("最大数量")
-        public int maxBars = 3;
+        public int maxBars = 4;
 
         @Config.Comment({
                 "数值条高度（像素）",
