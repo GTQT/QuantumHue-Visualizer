@@ -80,11 +80,19 @@ public class HudRenderer {
             int scaledOffsetY = (int) (group.offsetY * invScale);
 
             java.util.List<HudLine> lines = group.getLines();
-            int totalHeight = lines.size() * lineSpacing;
+            int visibleCount = group.visibleLineCount();
+            if (visibleCount == 0) {
+                GlStateManager.popMatrix();
+                continue;
+            }
+            int totalHeight = visibleCount * lineSpacing;
             int startY = group.alignment.getY(scaledScreenHeight, totalHeight, scaledOffsetY);
 
+            int visibleIdx = 0;
             for (int lineIdx = 0; lineIdx < lines.size(); lineIdx++) {
                 HudLine line = lines.get(lineIdx);
+                if (!line.isVisible()) continue;
+                int rowIdx = visibleIdx++;
                 java.util.List<Object> segments = line.getSegments();
                 if (segments.isEmpty()) continue;
 
@@ -101,7 +109,7 @@ public class HudRenderer {
                 }
 
                 int x = group.alignment.getX(scaledScreenWidth, lineWidth, scaledOffsetX);
-                int y = startY + lineIdx * lineSpacing;
+                int y = startY + rowIdx * lineSpacing;
 
                 // 逐段渲染：TextColor 设置当前颜色，拼接到后续文本前
                 String currentColor = "";

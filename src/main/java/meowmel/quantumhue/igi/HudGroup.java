@@ -33,12 +33,32 @@ public class HudGroup {
         return lines;
     }
 
+    public int visibleLineCount() {
+        int count = 0;
+        for (HudLine line : lines) {
+            if (line.isVisible()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    boolean usesBloodMagic() {
+        for (HudLine line : lines) {
+            if (line.isBloodMagicLine()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * 刷新所有行的缓存的文本（每帧调用一次）。
      */
     void refresh() {
         for (int i = 0; i < lines.size(); i++) {
-            cachedTexts.set(i, lines.get(i).build());
+            HudLine line = lines.get(i);
+            cachedTexts.set(i, line.isVisible() ? line.build() : "");
         }
     }
 }

@@ -1,5 +1,6 @@
 package meowmel.quantumhue.igi;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -67,7 +68,17 @@ public class InfoBuilder {
      * @param parts 交替的字符串和 IInfoElement
      */
     public InfoBuilder info(Object... parts) {
+        return infoConditional(null, false, parts);
+    }
+
+    public InfoBuilder infoConditional(BooleanSupplier visibilityCondition, boolean bloodMagicLine, Object... parts) {
         HudLine line = new HudLine();
+        if (visibilityCondition != null) {
+            line.setVisibilityCondition(visibilityCondition);
+        }
+        if (bloodMagicLine) {
+            line.markBloodMagic();
+        }
         for (Object part : parts) {
             if (part instanceof IInfoElement) {
                 line.addSegment((IInfoElement) part);

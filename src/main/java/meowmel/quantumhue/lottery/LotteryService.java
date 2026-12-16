@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -55,12 +56,13 @@ public final class LotteryService {
     public static LotterySnapshot spin(EntityPlayerMP player, String poolId, int rows) {
         LotteryCatalog catalog = LotteryCatalog.build();
         int safeRows = Math.max(1, Math.min(LotteryConfig.MAX_ROWS, rows));
-        long money = EconomyBridge.get(player);
+        OptionalLong moneyOpt = EconomyBridge.tryGet(player);
+        long money = moneyOpt.orElse(0L);
 
         if (!catalog.enabled()) {
             return new LotterySnapshot(catalog, money, null, "", "抽奖暂未开放");
         }
-        if (!EconomyBridge.available()) {
+        if (!moneyOpt.isPresent()) {
             return new LotterySnapshot(catalog, money, null, "", "未检测到货币系统");
         }
         LotteryCatalog.Pool pool = catalog.pool(poolId);
@@ -86,20 +88,37 @@ public final class LotteryService {
             return new LotterySnapshot(catalog, money, null, "", "操作太快，请稍后再试");
         }
 
-        long cost = pool.spinCost(safeRows);
+        if (pool.baseSpinCost < 0L) {
+            return new LotterySnapshot(catalog, money, null, "", "价格无效");
+        }
+        long cost;
+        try {
+            cost = Math.multiplyExact(pool.baseSpinCost, (long) safeRows);
+        } catch (ArithmeticException overflow) {
+            return new LotterySnapshot(catalog, money, null, "", "价格溢出");
+        }
         if (money < cost) {
             return new LotterySnapshot(catalog, money, null, "",
                     String.format("货币不足，本次需要 %s", format(cost)));
         }
 
-        Draw draw = draw(pool, safeRows);
+        Draw draw;
         long balance;
         try {
+            draw = draw(pool, safeRows);
             balance = Math.addExact(Math.subtractExact(money, cost), draw.result.wonMoney);
         } catch (ArithmeticException overflow) {
-            balance = Long.MAX_VALUE;
+            return new LotterySnapshot(catalog, money, null, "", "货币数量溢出，本次抽奖未扣款");
         }
-        if (!EconomyBridge.set(player, balance)) {
+        boolean settled;
+        if (draw.result.wonMoney < cost) {
+            settled = EconomyBridge.withdraw(player, cost - draw.result.wonMoney);
+        } else if (draw.result.wonMoney > cost) {
+            settled = EconomyBridge.deposit(player, draw.result.wonMoney - cost);
+        } else {
+            settled = EconomyBridge.available(player);
+        }
+        if (!settled) {
             return new LotterySnapshot(catalog, money, null, "", "扣款失败，请稍后再试");
         }
         // 冷却只在真正结算成功后记录，余额不足/扣款失败不应白吃一次限流；同时顺手清掉过期记录。
@@ -163,7 +182,7 @@ public final class LotteryService {
             }
 
             boolean rowWin = payout.money > 0L;
-            wonMoney = saturatingAdd(wonMoney, Math.max(0L, payout.money));
+            wonMoney = Math.addExact(wonMoney, Math.max(0L, payout.money));
             if (payout.items != null) {
                 for (LotteryConfig.Reward reward : payout.items) {
                     ItemStack prototype = resolveItem(reward);
@@ -202,14 +221,6 @@ public final class LotteryService {
         }
         // 原型优先：直接复制，完整保留 NBT（附魔、自定义名、模组数据）
         return reward.resolve();
-    }
-
-    private static long saturatingAdd(long left, long right) {
-        try {
-            return Math.addExact(left, right);
-        } catch (ArithmeticException overflow) {
-            return Long.MAX_VALUE;
-        }
     }
 
     private static String format(long value) {

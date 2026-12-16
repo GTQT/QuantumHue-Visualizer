@@ -21,6 +21,7 @@ import java.util.List;
 public final class IGI {
     private static final List<HudGroup> groups = new ArrayList<>();
     private static boolean initialized = false;
+    private static boolean usesBloodMagic = false;
 
     private IGI() {
     }
@@ -39,6 +40,13 @@ public final class IGI {
      */
     static void registerGroup(HudGroup group) {
         groups.add(group);
+        if (group.usesBloodMagic()) {
+            usesBloodMagic = true;
+        }
+    }
+
+    public static boolean usesBloodMagic() {
+        return usesBloodMagic;
     }
 
     /**
@@ -68,5 +76,6 @@ public final class IGI {
     public static void clearAll() {
         groups.clear();
         initialized = false;
+        usesBloodMagic = false;
     }
 }

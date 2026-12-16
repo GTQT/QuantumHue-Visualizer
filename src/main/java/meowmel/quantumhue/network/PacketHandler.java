@@ -211,6 +211,17 @@ public class PacketHandler {
                 ChatNoticePacket.class,
                 packetId++,
                 Side.CLIENT);
+
+        instance.registerMessage(
+                BloodMagicDataRequest.Handler.class,
+                BloodMagicDataRequest.class,
+                packetId++,
+                Side.SERVER);
+        instance.registerMessage(
+                BloodMagicDataResponse.Handler.class,
+                BloodMagicDataResponse.class,
+                packetId++,
+                Side.CLIENT);
     }
 
     public static void sendTo(IMessage message, net.minecraft.entity.player.EntityPlayerMP player) {

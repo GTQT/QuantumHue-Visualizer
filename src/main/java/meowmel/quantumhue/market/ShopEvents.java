@@ -15,6 +15,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,16 +101,15 @@ public class ShopEvents {
         if (earnings.isEmpty()) {
             return;
         }
-        long total = 0L;
+        BigInteger total = BigInteger.ZERO;
         for (OfflineEarning earning : earnings) {
-            total += earning.amount;
+            total = total.add(BigInteger.valueOf(earning.amount));
             player.sendMessage(new TextComponentString(String.format(
-                    "§a✓ 离线收益：+%1$s 货币 (§7%2$s§a)", earning.amount, earning.sourceComponent())));
+                    "§a✓ 离线售出：+%1$s 货币 (§7%2$s§a)",
+                    earning.amount, earning.sourceComponent().getUnformattedText())));
         }
-        long money = EconomyBridge.get(player);
-        EconomyBridge.set(player, money + total);
         player.sendMessage(new TextComponentString(String.format(
-                "§6§l=== 离线收益结算 === §r§7共计：§e+%1$s 货币", total)));
+                "§6§l=== 离线售出汇总 === §r§7共计已入账：§e+%1$s 货币", total)));
     }
 
     private void checkExpiredListings(EntityPlayerMP player, World world) {

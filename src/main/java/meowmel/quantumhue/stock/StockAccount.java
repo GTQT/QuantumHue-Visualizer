@@ -4,9 +4,12 @@ import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
+import net.minecraftforge.common.util.Constants;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -27,6 +30,44 @@ public final class StockAccount {
     public final List<StockTradeRecord> records = new ArrayList<>();
     /** 玩家离线期间发生的强平/保护触发，登录时逐条补发。 */
     public final List<String> notices = new ArrayList<>();
+    public final List<PendingSettlement> pendingSettlements = new ArrayList<>();
+
+    public static final class PendingSettlement {
+        public final UUID id;
+        public final long amount;
+        public final String summary;
+
+        public PendingSettlement(UUID id, long amount, String summary) {
+            this.id = id;
+            this.amount = amount;
+            this.summary = summary == null ? "" : summary;
+        }
+
+        public NBTTagCompound writeToNbt() {
+            NBTTagCompound tag = new NBTTagCompound();
+            tag.setLong("idMost", id.getMostSignificantBits());
+            tag.setLong("idLeast", id.getLeastSignificantBits());
+            tag.setLong("amount", amount);
+            if (!summary.isEmpty()) {
+                tag.setString("summary", summary);
+            }
+            return tag;
+        }
+
+        public static PendingSettlement readFromNbt(NBTTagCompound tag) {
+            if (!tag.hasKey("idMost", Constants.NBT.TAG_LONG)
+                    || !tag.hasKey("idLeast", Constants.NBT.TAG_LONG)
+                    || !tag.hasKey("amount", Constants.NBT.TAG_LONG)) {
+                return null;
+            }
+            if (tag.hasKey("summary") && !tag.hasKey("summary", Constants.NBT.TAG_STRING)) {
+                return null;
+            }
+            UUID id = new UUID(tag.getLong("idMost"), tag.getLong("idLeast"));
+            String summary = tag.hasKey("summary") ? tag.getString("summary") : "";
+            return new PendingSettlement(id, tag.getLong("amount"), summary);
+        }
+    }
 
     public StockAccount(UUID player) {
         this.player = player;
@@ -109,6 +150,12 @@ public final class StockAccount {
             noticeList.appendTag(new NBTTagString(notice));
         }
         tag.setTag("notices", noticeList);
+
+        NBTTagList settlementList = new NBTTagList();
+        for (PendingSettlement settlement : pendingSettlements) {
+            settlementList.appendTag(settlement.writeToNbt());
+        }
+        tag.setTag("pendingSettlements", settlementList);
         return tag;
     }
 
@@ -150,6 +197,138 @@ public final class StockAccount {
         NBTTagList noticeList = tag.getTagList("notices", 8);
         for (NBTBase base : noticeList) {
             account.notices.add(((NBTTagString) base).getString());
+        }
+
+        NBTTagList settlementList = tag.getTagList("pendingSettlements", 10);
+        for (NBTBase base : settlementList) {
+            PendingSettlement settlement = PendingSettlement.readFromNbt((NBTTagCompound) base);
+            if (settlement != null) {
+                account.pendingSettlements.add(settlement);
+            }
+        }
+        return account;
+    }
+
+    public static StockAccount readFromNbtStrict(NBTTagCompound tag, Set<UUID> seenPendingIds) {
+        if (tag == null
+                || !tag.hasKey("u", Constants.NBT.TAG_STRING)
+                || !tag.hasKey("esc", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("cash", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("next", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("positions", Constants.NBT.TAG_LIST)
+                || !tag.hasKey("pendingSettlements", Constants.NBT.TAG_LIST)) {
+            return null;
+        }
+        UUID player;
+        try {
+            player = UUID.fromString(tag.getString("u"));
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+        long savedEscrow = tag.getLong("esc");
+        long nextPositionId = tag.getLong("next");
+        if (savedEscrow < 0L || nextPositionId < 1L) {
+            return null;
+        }
+
+        StockAccount account = new StockAccount(player);
+        account.pendingCash = tag.getLong("cash");
+        account.nextPositionId = nextPositionId;
+
+        NBTBase rawPositions = tag.getTag("positions");
+        if (!(rawPositions instanceof NBTTagList)) {
+            return null;
+        }
+        NBTTagList positionList = (NBTTagList) rawPositions;
+        if (positionList.tagCount() > 0 && positionList.getTagType() != Constants.NBT.TAG_COMPOUND) {
+            return null;
+        }
+        Set<Long> seenPositionIds = new HashSet<>();
+        long totalMargin = 0L;
+        for (int i = 0; i < positionList.tagCount(); i++) {
+            NBTBase element = positionList.get(i);
+            if (!(element instanceof NBTTagCompound)) {
+                return null;
+            }
+            StockPosition position = StockPosition.readFromNbtStrict((NBTTagCompound) element);
+            if (position == null || position.id >= nextPositionId || !seenPositionIds.add(position.id)) {
+                return null;
+            }
+            try {
+                totalMargin = Math.addExact(totalMargin, position.margin);
+            } catch (ArithmeticException overflow) {
+                return null;
+            }
+            account.positions.add(position);
+        }
+        if (totalMargin != savedEscrow) {
+            return null;
+        }
+        account.escrow = totalMargin;
+
+        if (tag.hasKey("records")) {
+            if (!tag.hasKey("records", Constants.NBT.TAG_LIST)) {
+                return null;
+            }
+            NBTBase rawRecords = tag.getTag("records");
+            if (!(rawRecords instanceof NBTTagList)) {
+                return null;
+            }
+            NBTTagList recordList = (NBTTagList) rawRecords;
+            if (recordList.tagCount() > 0 && recordList.getTagType() != Constants.NBT.TAG_COMPOUND) {
+                return null;
+            }
+            for (int i = 0; i < recordList.tagCount(); i++) {
+                NBTBase element = recordList.get(i);
+                if (!(element instanceof NBTTagCompound)) {
+                    return null;
+                }
+                account.records.add(StockTradeRecord.readFromNbt((NBTTagCompound) element));
+            }
+            while (account.records.size() > StockConfig.MAX_RECORDS) {
+                account.records.remove(account.records.size() - 1);
+            }
+        }
+
+        if (tag.hasKey("notices")) {
+            if (!tag.hasKey("notices", Constants.NBT.TAG_LIST)) {
+                return null;
+            }
+            NBTBase rawNotices = tag.getTag("notices");
+            if (!(rawNotices instanceof NBTTagList)) {
+                return null;
+            }
+            NBTTagList noticeList = (NBTTagList) rawNotices;
+            if (noticeList.tagCount() > 0 && noticeList.getTagType() != Constants.NBT.TAG_STRING) {
+                return null;
+            }
+            for (int i = 0; i < noticeList.tagCount(); i++) {
+                NBTBase element = noticeList.get(i);
+                if (!(element instanceof NBTTagString)) {
+                    return null;
+                }
+                account.notices.add(((NBTTagString) element).getString());
+            }
+        }
+
+        NBTBase rawPending = tag.getTag("pendingSettlements");
+        if (!(rawPending instanceof NBTTagList)) {
+            return null;
+        }
+        NBTTagList settlementList = (NBTTagList) rawPending;
+        if (settlementList.tagCount() > 0 && settlementList.getTagType() != Constants.NBT.TAG_COMPOUND) {
+            return null;
+        }
+        for (int i = 0; i < settlementList.tagCount(); i++) {
+            NBTBase element = settlementList.get(i);
+            if (!(element instanceof NBTTagCompound)) {
+                return null;
+            }
+            PendingSettlement settlement = PendingSettlement.readFromNbt((NBTTagCompound) element);
+            if (settlement == null || !seenPendingIds.add(settlement.id)) {
+                return null;
+            }
+            account.pendingSettlements.add(settlement);
         }
         return account;
     }

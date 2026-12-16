@@ -17,6 +17,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
+import java.util.OptionalLong;
 import java.util.UUID;
 
 /** 购买玩家上架的商品（一口价）。 */
@@ -68,6 +69,15 @@ public class MessageBuyItem implements IMessage {
                 buyer.sendMessage(new TextComponentString("§c商品库存不足"));
                 return;
             }
+            boolean systemSeller = BuyOrder.SYSTEM_SELLER_UUID.equals(listing.sellerUUID);
+            if (!systemSeller && (listing.sellerUUID == null || buyer.getUniqueID().equals(listing.sellerUUID))) {
+                buyer.sendMessage(new TextComponentString("§c不能购买自己上架的商品"));
+                return;
+            }
+            if (listing.pricePerUnit < 0L) {
+                buyer.sendMessage(new TextComponentString("§c商品价格无效"));
+                return;
+            }
 
             long totalPrice;
             try {
@@ -76,34 +86,38 @@ public class MessageBuyItem implements IMessage {
                 buyer.sendMessage(new TextComponentString("§c价格溢出"));
                 return;
             }
-            long buyerMoney = EconomyBridge.get(buyer);
-            if (!EconomyBridge.available()) {
+            OptionalLong buyerMoneyOpt = EconomyBridge.tryGet(buyer);
+            if (!buyerMoneyOpt.isPresent()) {
                 buyer.sendMessage(new TextComponentString("§c当前没有可用的货币系统，无法购买"));
                 return;
             }
+            long buyerMoney = buyerMoneyOpt.getAsLong();
             if (buyerMoney < totalPrice) {
                 buyer.sendMessage(new TextComponentString(String.format(
                         "§c货币不足，需要：%1$s，当前：%2$s", totalPrice, buyerMoney)));
                 return;
             }
-            if (!EconomyBridge.set(buyer, buyerMoney - totalPrice)) {
-                buyer.sendMessage(new TextComponentString("§c扣款失败，请稍后再试"));
-                return;
-            }
 
-            boolean systemSeller = BuyOrder.SYSTEM_SELLER_UUID.equals(listing.sellerUUID);
             if (!systemSeller) {
+                if (!EconomyBridge.transfer(buyer.world, buyer.getUniqueID(), listing.sellerUUID, totalPrice)) {
+                    buyer.sendMessage(new TextComponentString("§c交易失败，卖家账户已达上限或余额不足"));
+                    return;
+                }
                 EntityPlayerMP seller = buyer.server.getPlayerList().getPlayerByUUID(listing.sellerUUID);
                 if (seller != null) {
-                    EconomyBridge.set(seller, EconomyBridge.get(seller) + totalPrice);
                     seller.sendMessage(new TextComponentString(String.format(
                             "§a✓ 售出商品：%1$s ×%2$s，收入：%3$s 货币",
                             listing.itemStack.getDisplayName(), message.quantity, totalPrice)));
+                    PacketHandler.sendTo(MessageShopView.money(EconomyBridge.get(seller)), seller);
                 } else {
                     addOfflineEarnings(buyer.world, listing.sellerUUID, totalPrice,
                             listing.itemStack.getDisplayName(), message.quantity, buyer.getName());
                 }
             } else {
+                if (!EconomyBridge.withdraw(buyer, totalPrice)) {
+                    buyer.sendMessage(new TextComponentString("§c扣款失败，请稍后再试"));
+                    return;
+                }
                 QuantumHue.LOGGER.info("[Shop] 系统商店售出：{} ×{}，回收货币：{}",
                         listing.itemStack.getDisplayName(), message.quantity, totalPrice);
             }

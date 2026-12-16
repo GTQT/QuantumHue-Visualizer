@@ -5,6 +5,7 @@ import meowmel.quantumhue.igi.info.ItemIcon;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -12,8 +13,34 @@ import java.util.function.Supplier;
  */
 public class HudLine {
     private final List<Object> segments = new ArrayList<>();
+    private BooleanSupplier visibilityCondition;
+    private boolean bloodMagicLine;
 
     HudLine() {
+    }
+
+    void setVisibilityCondition(BooleanSupplier visibilityCondition) {
+        this.visibilityCondition = visibilityCondition;
+    }
+
+    void markBloodMagic() {
+        this.bloodMagicLine = true;
+    }
+
+    public boolean isBloodMagicLine() {
+        return bloodMagicLine;
+    }
+
+    public boolean isVisible() {
+        if (visibilityCondition != null && !visibilityCondition.getAsBoolean()) {
+            return false;
+        }
+        for (Object seg : segments) {
+            if (seg instanceof IInfoElement && !((IInfoElement) seg).isVisible()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void addSegment(String text) {
@@ -22,6 +49,9 @@ public class HudLine {
 
     void addSegment(IInfoElement element) {
         segments.add(element);
+        if (element != null && element.requiresBloodMagicSync()) {
+            bloodMagicLine = true;
+        }
     }
 
     void addSegment(ItemIcon itemIcon) {

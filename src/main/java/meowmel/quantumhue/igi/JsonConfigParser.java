@@ -106,7 +106,11 @@ public class JsonConfigParser {
                         if (parts[i] != null) allEmpty = false;
                     }
                     if (!allEmpty) {
-                        builder.info(parts);
+                        if ("bloodmagic".equals(condition)) {
+                            builder.infoConditional(BloodMagicDataCache::hasValidData, true, parts);
+                        } else {
+                            builder.info(parts);
+                        }
                     } else {
                         builder.info("");
                     }
@@ -204,6 +208,11 @@ public class JsonConfigParser {
             // === 神秘时代 ===
             case "vis":          return new VisInfo();
             case "flux":         return new FluxInfo();
+
+            case "bloodmagic_lp":
+                return Loader.isModLoaded("bloodmagic") ? new BloodMagicLpInfo() : "";
+            case "bloodmagic_orb_tier":
+                return Loader.isModLoaded("bloodmagic") ? new BloodMagicOrbTierInfo() : "";
 
             default:
                 LOGGER.warn("未知的 IGI 段类型: {}", type);

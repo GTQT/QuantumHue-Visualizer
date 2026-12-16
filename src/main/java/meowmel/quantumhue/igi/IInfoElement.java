@@ -12,4 +12,12 @@ public interface IInfoElement {
      * @return 当前值的字符串表示
      */
     String getValue();
+
+    default boolean isVisible() {
+        return true;
+    }
+
+    default boolean requiresBloodMagicSync() {
+        return false;
+    }
 }

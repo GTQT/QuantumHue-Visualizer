@@ -1,6 +1,7 @@
 package meowmel.quantumhue.stock;
 
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.common.util.Constants;
 
 /**
  * 一笔持仓。数量可被部分平仓，保证金按剩余数量同比保留。
@@ -96,6 +97,55 @@ public final class StockPosition {
         position.quantity = tag.getLong("q");
         position.entryPrice = tag.getLong("e");
         position.margin = tag.getLong("m");
+        position.openedAt = tag.getLong("o");
+        position.protectionMode = tag.getByte("pm");
+        position.stopPrice = tag.getLong("sp");
+        position.takePrice = tag.getLong("tp");
+        position.stopAmount = tag.getLong("sa");
+        position.takeAmount = tag.getLong("ta");
+        return position;
+    }
+
+    public static StockPosition readFromNbtStrict(NBTTagCompound tag) {
+        if (tag == null
+                || !tag.hasKey("id", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("p", Constants.NBT.TAG_STRING)
+                || !tag.hasKey("n", Constants.NBT.TAG_STRING)
+                || !tag.hasKey("d", Constants.NBT.TAG_BYTE)
+                || !tag.hasKey("q", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("e", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("m", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("o", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("pm", Constants.NBT.TAG_BYTE)
+                || !tag.hasKey("sp", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("tp", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("sa", Constants.NBT.TAG_LONG)
+                || !tag.hasKey("ta", Constants.NBT.TAG_LONG)) {
+            return null;
+        }
+        long id = tag.getLong("id");
+        String productId = tag.getString("p");
+        byte direction = tag.getByte("d");
+        long quantity = tag.getLong("q");
+        long entryPrice = tag.getLong("e");
+        long margin = tag.getLong("m");
+        if (id <= 0L
+                || productId.isEmpty()
+                || StockConfig.product(productId) == null
+                || (direction != 1 && direction != -1)
+                || quantity <= 0L
+                || entryPrice < 0L
+                || margin < 0L) {
+            return null;
+        }
+        StockPosition position = new StockPosition();
+        position.id = id;
+        position.productId = productId;
+        position.productName = tag.getString("n");
+        position.direction = direction;
+        position.quantity = quantity;
+        position.entryPrice = entryPrice;
+        position.margin = margin;
         position.openedAt = tag.getLong("o");
         position.protectionMode = tag.getByte("pm");
         position.stopPrice = tag.getLong("sp");

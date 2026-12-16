@@ -10,7 +10,9 @@ import net.minecraft.world.World;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 
 /**
  * 每日签到的服务端逻辑：按真实日期校验、发放奖励、维护每月累计状态。
@@ -71,8 +73,8 @@ public final class CheckinService {
         }
 
         Grant grant = grant(player, reward);
-        if (!grant.anything()) {
-            return Result.failure("奖励发放失败，请稍后再试");
+        if (grant.failureMessage != null) {
+            return Result.failure(grant.failureMessage);
         }
 
         record.markChecked(day);
@@ -82,9 +84,6 @@ public final class CheckinService {
                 .append(CheckinPresets.weekdayLabel(today.getDayOfWeek().getValue()))
                 .append(" §f")
                 .append(reward.summary());
-        if (reward.money > 0L && !grant.moneyGiven) {
-            message.append(" §8(货币系统不可用，货币未发放)");
-        }
         return Result.success(message.toString());
     }
 
@@ -114,8 +113,8 @@ public final class CheckinService {
         }
 
         Grant grant = grant(player, milestone.reward);
-        if (!grant.anything()) {
-            return Result.failure("奖励发放失败，请稍后再试");
+        if (grant.failureMessage != null) {
+            return Result.failure(grant.failureMessage);
         }
 
         record.markMilestoneClaimed(days);
@@ -125,42 +124,43 @@ public final class CheckinService {
                 .append(days)
                 .append(" 天奖励 §f")
                 .append(milestone.summary());
-        if (milestone.reward.money > 0L && !grant.moneyGiven) {
-            message.append(" §8(货币系统不可用，货币未发放)");
-        }
         return Result.success(message.toString());
     }
 
     // ================================================================ 发放
 
-    /**
-     * 发放一档奖励：货币走 FTB Money，物品走 {@link ShopDelivery}。
-     *
-     * <p>没有经济系统时只跳过货币部分，物品照常发放——签到不应该因为整合包没装 FTB Money 就完全不可用。
-     */
     private static Grant grant(EntityPlayerMP player, CheckinConfig.Reward reward) {
-        boolean moneyGiven = false;
-        if (reward.money > 0L && EconomyBridge.available()) {
-            long current = EconomyBridge.get(player);
-            try {
-                long next = Math.addExact(current, reward.money);
-                moneyGiven = EconomyBridge.set(player, next);
-            } catch (ArithmeticException overflow) {
-                QuantumHue.LOGGER.warn("[Checkin] 货币溢出，跳过货币奖励：{}", player.getName());
-            }
-        }
-        int itemKinds = 0;
-        List<CheckinConfig.Item> items = reward.items;
-        for (CheckinConfig.Item item : items) {
+        List<ItemStack> resolvedItems = new ArrayList<>();
+        for (CheckinConfig.Item item : reward.items) {
             ItemStack stack = item.resolve();
             if (stack.isEmpty()) {
                 QuantumHue.LOGGER.warn("[Checkin] 奖励物品无效，已跳过：{}#{}", item.item, item.meta);
                 continue;
             }
-            ShopDelivery.give(player, stack, stack.getCount());
-            itemKinds++;
+            resolvedItems.add(stack);
         }
-        return new Grant(moneyGiven, itemKinds);
+        if (reward.money <= 0L && resolvedItems.isEmpty()) {
+            return Grant.failure("奖励发放失败，请稍后再试");
+        }
+        if (reward.money > 0L) {
+            OptionalLong currentOpt = EconomyBridge.tryGet(player);
+            if (!currentOpt.isPresent()) {
+                return Grant.failure("当前货币系统不可用，请稍后再试");
+            }
+            try {
+                Math.addExact(currentOpt.getAsLong(), reward.money);
+            } catch (ArithmeticException overflow) {
+                QuantumHue.LOGGER.warn("[Checkin] 货币溢出，中止签到奖励：{}", player.getName());
+                return Grant.failure("货币数量溢出，无法领取");
+            }
+            if (!EconomyBridge.deposit(player, reward.money)) {
+                return Grant.failure("货币发放失败，请稍后再试");
+            }
+        }
+        for (ItemStack stack : resolvedItems) {
+            ShopDelivery.give(player, stack, stack.getCount());
+        }
+        return Grant.success();
     }
 
     // ================================================================ 工具
@@ -177,18 +177,19 @@ public final class CheckinService {
         return CheckinDatabase.get(world);
     }
 
-    /** 一档奖励的发放结果。 */
     private static final class Grant {
-        final boolean moneyGiven;
-        final int itemKinds;
+        final String failureMessage;
 
-        Grant(boolean moneyGiven, int itemKinds) {
-            this.moneyGiven = moneyGiven;
-            this.itemKinds = itemKinds;
+        private Grant(String failureMessage) {
+            this.failureMessage = failureMessage;
         }
 
-        boolean anything() {
-            return moneyGiven || itemKinds > 0;
+        static Grant success() {
+            return new Grant(null);
+        }
+
+        static Grant failure(String message) {
+            return new Grant(message);
         }
     }
 

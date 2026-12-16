@@ -14,6 +14,8 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
+import java.util.OptionalLong;
+
 /**
  * 从系统商店购买。
  *
@@ -81,36 +83,43 @@ public class MessageSystemBuy implements IMessage {
                         "§c库存不足，剩余：%1$s 份", entry.stock)));
                 return;
             }
+            if (entry.price < 0L) {
+                player.sendMessage(new TextComponentString("§c商品价格无效"));
+                return;
+            }
             long total;
+            int deliverCount;
             try {
                 total = Math.multiplyExact(entry.price, (long) quantity);
+                deliverCount = Math.multiplyExact(entry.count, quantity);
             } catch (ArithmeticException overflow) {
                 player.sendMessage(new TextComponentString("§c价格溢出"));
                 return;
             }
-            if (!EconomyBridge.available()) {
+            OptionalLong moneyOpt = EconomyBridge.tryGet(player);
+            if (!moneyOpt.isPresent()) {
                 player.sendMessage(new TextComponentString("§c当前没有可用的货币系统，无法购买"));
                 return;
             }
-            long money = EconomyBridge.get(player);
+            long money = moneyOpt.getAsLong();
             if (money < total) {
                 player.sendMessage(new TextComponentString(String.format(
                         "§c货币不足，需要：%1$s，当前：%2$s", total, money)));
                 return;
             }
-            if (!EconomyBridge.set(player, money - total)) {
+            if (!EconomyBridge.withdraw(player, total)) {
                 player.sendMessage(new TextComponentString("§c扣款失败，请稍后再试"));
                 return;
             }
 
             ItemStack prototype = entry.stack.copy();
             prototype.setCount(1);
-            ShopDelivery.give(player, prototype, entry.count * quantity);
+            ShopDelivery.give(player, prototype, deliverCount);
             database.addSystemSold(SystemShopCatalog.stockKey(entry.categoryId, entry.id), quantity);
 
             player.sendMessage(new TextComponentString(String.format(
                     "§a✓ 已购买：%1$s ×%2$s，花费：%3$s 货币",
-                    entry.displayName, entry.count * quantity, total)));
+                    entry.displayName, deliverCount, total)));
 
             PacketHandler.sendTo(MessageShopView.system(
                     SystemShopCatalog.build(database), EconomyBridge.get(player)), player);

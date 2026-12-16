@@ -112,6 +112,20 @@
             {"type": "flux"},
             {"type": "color", "name": "reset"}
           ]
+        },
+        {
+          "condition": "bloodmagic",
+          "segments": [
+            {"type": "icon", "item": "bloodmagic:sacrificial_dagger"},
+            {"type": "text", "value": " 血魔法: LP: "},
+            {"type": "color", "name": "red"},
+            {"type": "bloodmagic_lp"},
+            {"type": "color", "name": "reset"},
+            {"type": "text", "value": " 宝珠阶数: "},
+            {"type": "color", "name": "gold"},
+            {"type": "bloodmagic_orb_tier"},
+            {"type": "color", "name": "reset"}
+          ]
         }
       ]
     }

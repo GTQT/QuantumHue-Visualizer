@@ -15,6 +15,7 @@ import meowmel.quantumhue.config.PageBootstrap;
 import meowmel.quantumhue.config.PageConfigs;
 import meowmel.quantumhue.createworld.CreateWorldUIClient;
 import meowmel.quantumhue.createworld.command.CommandGameRuleEditor;
+import meowmel.quantumhue.igi.BloodMagicHudUpdater;
 import meowmel.quantumhue.igi.IGI;
 import meowmel.quantumhue.igi.IGIInit;
 import meowmel.quantumhue.igi.HudRenderer;
@@ -36,6 +37,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.config.Config;
 import net.minecraftforge.common.config.ConfigManager;
 import net.minecraftforge.fml.client.event.ConfigChangedEvent;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent;
@@ -178,5 +180,13 @@ public class QuantumHue {
         MinecraftForge.EVENT_BUS.register(new ChatClientListener());
 
         IGIInit.registerDefaults(configDir);
+        if (Loader.isModLoaded("bloodmagic")) {
+            registerBloodMagicClientInit();
+        }
+    }
+
+    @SideOnly(Side.CLIENT)
+    private static void registerBloodMagicClientInit() {
+        MinecraftForge.EVENT_BUS.register(new BloodMagicHudUpdater());
     }
 }

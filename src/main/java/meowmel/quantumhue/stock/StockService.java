@@ -1,6 +1,8 @@
 package meowmel.quantumhue.stock;
 
+import meowmel.quantumhue.QuantumHue;
 import meowmel.quantumhue.market.EconomyBridge;
+import meowmel.quantumhue.market.WalletDatabase;
 import meowmel.quantumhue.stock.StockSnapshot.PositionView;
 import meowmel.quantumhue.stock.StockSnapshot.ProductView;
 import meowmel.quantumhue.stock.StockSnapshot.RecordView;
@@ -8,12 +10,18 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextFormatting;
+import net.minecraft.world.World;
 
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * 模拟交易的唯一权威入口。
@@ -24,6 +32,9 @@ import java.util.UUID;
  * <p>金额一律用“分”的长整型，手续费向上取整、盈亏向下取整，避免玩家靠四舍五入套利。
  */
 public final class StockService {
+
+    private static final BigInteger BIG_LONG_MAX = BigInteger.valueOf(Long.MAX_VALUE);
+    private static final BigInteger BIG_LONG_MIN = BigInteger.valueOf(Long.MIN_VALUE);
 
     /** 上次操作时间，用于 250ms 冷却。 */
     private static final Map<UUID, Long> LAST_ACTION = new HashMap<>();
@@ -84,7 +95,8 @@ public final class StockService {
             return build(player, database, account, false, true, "持仓笔数已达上限 "
                     + StockConfig.MAX_POSITIONS + " 笔，请先平掉一部分");
         }
-        if (!EconomyBridge.available()) {
+        OptionalLong walletOpt = EconomyBridge.tryGet(player);
+        if (!walletOpt.isPresent()) {
             return build(player, database, account, false, true, "经济系统不可用，无法交易");
         }
         if (account.totalQuantity(productId, direction) + quantity > StockConfig.MAX_POSITION) {
@@ -94,18 +106,26 @@ public final class StockService {
 
         StockMarket market = database.market();
         long mark = market.markPrice(productId);
-        long entry = applySlippage(mark, direction);
-        long notional = entry * quantity;
-        long margin = StockConfig.ceilDiv(notional, leverage);
-        long fee = fee(notional);
-        long total = margin + fee;
+        long entry;
+        long margin;
+        long fee;
+        long total;
+        try {
+            entry = applySlippage(mark, direction);
+            long notional = Math.multiplyExact(entry, quantity);
+            margin = ceilDivExact(notional, leverage);
+            fee = fee(notional);
+            total = Math.addExact(margin, fee);
+        } catch (ArithmeticException overflow) {
+            return build(player, database, account, false, true, "交易金额溢出");
+        }
 
-        long wallet = EconomyBridge.get(player);
+        long wallet = walletOpt.getAsLong();
         if (wallet < total) {
             return build(player, database, account, false, true, "可用余额不足，需要 "
                     + money(total) + "，当前 " + money(wallet));
         }
-        if (!EconomyBridge.set(player, wallet - total)) {
+        if (!EconomyBridge.withdraw(player, total)) {
             return build(player, database, account, false, true, "扣款失败，请稍后再试");
         }
 
@@ -225,21 +245,44 @@ public final class StockService {
                                   StockPosition position, long quantity, StockTradeRecord.Type type) {
         StockMarket market = database.market();
         long mark = market.markPrice(position.productId);
-        long exit = applySlippage(mark, -position.direction);
+        long exit;
         long release = position.releaseMargin(quantity);
-        long gross = (long) position.direction * (exit - position.entryPrice) * quantity;
-        long closeFee = fee(exit * quantity);
-        long proceeds = release + gross - closeFee;
-
-        long wallet = EconomyBridge.get(player);
-        if (wallet < 0L) {
-            wallet = 0L;
+        long gross;
+        long closeFee;
+        long pnl;
+        long proceeds;
+        try {
+            exit = applySlippage(mark, -position.direction);
+            gross = Math.multiplyExact(Math.multiplyExact((long) position.direction,
+                    Math.subtractExact(exit, position.entryPrice)), quantity);
+            closeFee = fee(Math.multiplyExact(exit, quantity));
+            pnl = Math.subtractExact(gross, closeFee);
+            proceeds = Math.addExact(release, pnl);
+        } catch (ArithmeticException overflow) {
+            return false;
         }
-        long newWallet = Math.max(0L, wallet + proceeds);
-        if (!EconomyBridge.set(player, newWallet)) {
+        OptionalLong walletOpt = EconomyBridge.tryGet(player);
+        if (!walletOpt.isPresent()) {
+            return false;
+        }
+        if (proceeds > 0L && proceeds > Long.MAX_VALUE - walletOpt.getAsLong()) {
             return false;
         }
 
+        settleVoluntaryWithApplier(database, account, position, quantity, exit, release, closeFee, pnl, proceeds,
+                type, player,
+                (id, acc, delta, clamp) -> EconomyBridge.applySettlement(player.world, id, acc, delta, clamp));
+        return true;
+    }
+
+    static WalletDatabase.SettlementOutcome settleVoluntaryWithApplier(StockDatabase database, StockAccount account,
+                                                                       StockPosition position, long quantity,
+                                                                       long exit, long release, long closeFee,
+                                                                       long pnl, long proceeds,
+                                                                       StockTradeRecord.Type type,
+                                                                       EntityPlayerMP player,
+                                                                       SettlementApplier applier) {
+        UUID settlementId = deterministicId("stock-close", account.player, position.id, database.nextSequence());
         account.escrow = Math.max(0L, account.escrow - release);
         if (quantity >= position.quantity) {
             account.positions.remove(position);
@@ -249,54 +292,144 @@ public final class StockService {
         }
         account.addRecord(new StockTradeRecord(System.currentTimeMillis(), position.productId,
                 position.productName, position.direction, quantity, exit, closeFee,
-                gross - closeFee, type));
+                pnl, type));
+        account.pendingSettlements.add(new StockAccount.PendingSettlement(settlementId, proceeds, ""));
         database.markDirty();
-        return true;
+
+        WalletDatabase.SettlementOutcome outcome = settlePendingForTarget(
+                database, account, player, applier, settlementId);
+        if (player != null) {
+            if (outcome == WalletDatabase.SettlementOutcome.CONFLICT) {
+                player.sendMessage(new TextComponentString(TextFormatting.RED + "[交易终端] "
+                        + TextFormatting.RESET + "平仓已完成，但结算检测到账本冲突，已保留待核查"));
+            } else if (outcome != WalletDatabase.SettlementOutcome.APPLIED
+                    && outcome != WalletDatabase.SettlementOutcome.ALREADY_APPLIED) {
+                player.sendMessage(new TextComponentString(TextFormatting.YELLOW + "[交易终端] "
+                        + TextFormatting.RESET + "平仓已完成，因余额上限或货币系统暂不可用，本次收益已暂存并将自动重试"));
+            }
+        }
+        return outcome;
     }
 
-    /** 强平/保护触发：整笔市价平掉，玩家不在线时只记通知。 */
     private static void forceClose(MinecraftServer server, StockDatabase database, StockAccount account,
                                    StockPosition position, StockTradeRecord.Type type) {
         EntityPlayerMP online = server.getPlayerList().getPlayerByUUID(account.player);
-        if (online == null) {
-            // 离线玩家没有 EntityPlayer 可供经济桥读写：直接把结果记成通知，
-            // 登录后由 onLogin 补发；余额在离线期间无法变动，这是刻意取舍。
-            account.positions.remove(position);
-            account.escrow = Math.max(0L, account.escrow - position.margin);
-            long mark = database.market().markPrice(position.productId);
-            long closeFee = fee(mark * position.quantity);
-            long gross = (long) position.direction * (mark - position.entryPrice) * position.quantity;
-            long proceeds = position.margin + gross - closeFee;
-            account.pendingCash += proceeds;
-            account.addRecord(new StockTradeRecord(System.currentTimeMillis(), position.productId,
-                    position.productName, position.direction, position.quantity, mark,
-                    closeFee, gross - closeFee, type));
-            account.addNotice(label(type) + "：" + position.productName + " "
-                    + (position.direction > 0 ? "多" : "空") + " " + position.quantity
-                    + " 张已按市价平仓，盈亏 " + money(gross - closeFee));
-            database.markDirty();
+        long mark = database.market().markPrice(position.productId);
+        long exit;
+        try {
+            exit = online == null ? mark : applySlippage(mark, -position.direction);
+        } catch (ArithmeticException overflow) {
             return;
         }
+        World overworld = server.getWorld(0);
+        freezeAndSettleForceClose(database, account, position, exit, type, online,
+                (id, acc, delta, clamp) -> EconomyBridge.applySettlement(overworld, id, acc, delta, clamp),
+                () -> EconomyBridge.available(overworld));
+    }
 
-        long mark = database.market().markPrice(position.productId);
-        long exit = applySlippage(mark, -position.direction);
-        long gross = (long) position.direction * (exit - position.entryPrice) * position.quantity;
-        long closeFee = fee(exit * position.quantity);
-        long proceeds = position.margin + gross - closeFee;
-        long wallet = Math.max(0L, EconomyBridge.get(online));
-        long newWallet = Math.max(0L, wallet + proceeds);
-        EconomyBridge.set(online, newWallet);
+    static boolean freezeAndSettleForceClose(StockDatabase database, StockAccount account, StockPosition position,
+                                             long exit, StockTradeRecord.Type type, EntityPlayerMP online,
+                                             SettlementApplier applier, BooleanSupplier walletAvailable) {
+        long gross;
+        long closeFee;
+        long pnl;
+        long proceeds;
+        try {
+            gross = Math.multiplyExact(Math.multiplyExact((long) position.direction,
+                    Math.subtractExact(exit, position.entryPrice)), position.quantity);
+            closeFee = fee(Math.multiplyExact(exit, position.quantity));
+            pnl = Math.subtractExact(gross, closeFee);
+            proceeds = Math.addExact(position.margin, pnl);
+        } catch (ArithmeticException overflow) {
+            return false;
+        }
+        UUID settlementId = deterministicId("stock-force-close", account.player, position.id, database.nextSequence());
+        String summary = label(type) + "：" + position.productName + " "
+                + (position.direction > 0 ? "多" : "空") + " " + position.quantity
+                + " 张已按市价平仓，盈亏 " + money(pnl);
 
         account.escrow = Math.max(0L, account.escrow - position.margin);
         account.positions.remove(position);
         account.addRecord(new StockTradeRecord(System.currentTimeMillis(), position.productId,
-                position.productName, position.direction, position.quantity, exit, closeFee,
-                gross - closeFee, type));
-        online.sendMessage(new TextComponentString(TextFormatting.GOLD + "[交易终端] "
-                + TextFormatting.RESET + label(type) + "：" + position.productName + " "
-                + (position.direction > 0 ? "多" : "空") + " " + position.quantity
-                + " 张已按市价平仓，盈亏 " + money(gross - closeFee)));
+                position.productName, position.direction, position.quantity, exit, closeFee, pnl, type));
+        account.pendingSettlements.add(new StockAccount.PendingSettlement(settlementId, proceeds, summary));
         database.markDirty();
+
+        WalletDatabase.SettlementOutcome outcome = settlePendingForTarget(
+                database, account, online, applier, settlementId);
+        if (outcome == WalletDatabase.SettlementOutcome.APPLIED
+                || outcome == WalletDatabase.SettlementOutcome.ALREADY_APPLIED) {
+            return true;
+        }
+        if (online != null) {
+            if (outcome == WalletDatabase.SettlementOutcome.CONFLICT) {
+                online.sendMessage(new TextComponentString(TextFormatting.RED + "[交易终端] "
+                        + TextFormatting.RESET + "平仓结算检测到账本冲突，已保留待核查"));
+            } else if (walletAvailable != null && walletAvailable.getAsBoolean()) {
+                online.sendMessage(new TextComponentString(TextFormatting.YELLOW + "[交易终端] "
+                        + TextFormatting.RESET + "余额已达上限，平仓结算已暂存并将自动重试"));
+            } else {
+                online.sendMessage(new TextComponentString(TextFormatting.RED + "[交易终端] "
+                        + TextFormatting.RESET + "当前货币系统不可用，平仓结算已暂存并将自动重试"));
+            }
+        }
+        return false;
+    }
+
+    static boolean settlePending(World world, StockDatabase database, StockAccount account, EntityPlayerMP online) {
+        return settlePending(database, account, online,
+                (id, acc, delta, clamp) -> EconomyBridge.applySettlement(world, id, acc, delta, clamp));
+    }
+
+    static boolean settlePending(StockDatabase database, StockAccount account,
+                                 EntityPlayerMP online, SettlementApplier applier) {
+        settlePendingForTarget(database, account, online, applier, null);
+        return account.pendingSettlements.isEmpty();
+    }
+
+    static WalletDatabase.SettlementOutcome settlePendingForTarget(StockDatabase database, StockAccount account,
+                                                                   EntityPlayerMP online, SettlementApplier applier,
+                                                                   UUID targetSettlementId) {
+        if (account.pendingSettlements.isEmpty()) {
+            return null;
+        }
+        WalletDatabase.SettlementOutcome targetOutcome = null;
+        Iterator<StockAccount.PendingSettlement> iterator = account.pendingSettlements.iterator();
+        while (iterator.hasNext()) {
+            StockAccount.PendingSettlement pending = iterator.next();
+            WalletDatabase.SettlementOutcome outcome = applier.apply(pending.id, account.player, pending.amount, true);
+            if (targetSettlementId != null && targetSettlementId.equals(pending.id)) {
+                targetOutcome = outcome;
+            }
+            if (outcome == WalletDatabase.SettlementOutcome.APPLIED
+                    || outcome == WalletDatabase.SettlementOutcome.ALREADY_APPLIED) {
+                iterator.remove();
+                database.markDirty();
+                if (!pending.summary.isEmpty()) {
+                    if (online != null) {
+                        online.sendMessage(new TextComponentString(TextFormatting.GOLD + "[交易终端] "
+                                + TextFormatting.RESET + pending.summary));
+                    } else {
+                        account.addNotice(pending.summary);
+                        database.markDirty();
+                    }
+                }
+            } else if (outcome == WalletDatabase.SettlementOutcome.CONFLICT) {
+                QuantumHue.LOGGER.error("[Stock] Settlement receipt conflict for player={} settlementId={} amount={}",
+                        account.player, pending.id, pending.amount);
+            }
+        }
+        return targetOutcome;
+    }
+
+    static UUID deterministicId(String kind, UUID player, long first, long second) {
+        String seed = kind + ":" + player + ":" + first + ":" + second;
+        return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @FunctionalInterface
+    interface SettlementApplier {
+        WalletDatabase.SettlementOutcome apply(UUID settlementId, UUID account, long delta, boolean clampDebitToZero);
     }
 
     // ================================================================ 服务端 tick
@@ -318,7 +451,12 @@ public final class StockService {
             database.markDirty();
         }
 
+        World overworld = server.getWorld(0);
         for (StockAccount account : new ArrayList<>(accountsOf(database))) {
+            if (!account.pendingSettlements.isEmpty()) {
+                EntityPlayerMP online = server.getPlayerList().getPlayerByUUID(account.player);
+                settlePending(overworld, database, account, online);
+            }
             if (account.positions.isEmpty()) {
                 continue;
             }
@@ -349,16 +487,23 @@ public final class StockService {
             return;
         }
         StockAccount account = database.account(player.getUniqueID());
-        if (account.pendingCash != 0L && EconomyBridge.available()) {
-            long wallet = Math.max(0L, EconomyBridge.get(player));
-            long target = Math.max(0L, wallet + account.pendingCash);
-            if (EconomyBridge.set(player, target)) {
-                player.sendMessage(new TextComponentString(TextFormatting.GOLD + "[交易终端] "
-                        + TextFormatting.RESET + "离线结算已入账：" + money(account.pendingCash)));
+        if (account.pendingCash != 0L) {
+            long legacyCash = account.pendingCash;
+            UUID legacyId = deterministicId("stock-legacy-cash", account.player, legacyCash, 0L);
+            WalletDatabase.SettlementOutcome outcome = EconomyBridge.applySettlement(
+                    player.world, legacyId, player.getUniqueID(), legacyCash, true);
+            if (outcome == WalletDatabase.SettlementOutcome.APPLIED
+                    || outcome == WalletDatabase.SettlementOutcome.ALREADY_APPLIED) {
                 account.pendingCash = 0L;
                 database.markDirty();
+                player.sendMessage(new TextComponentString(TextFormatting.GOLD + "[交易终端] "
+                        + TextFormatting.RESET + "离线结算已入账：" + money(legacyCash)));
+            } else if (outcome == WalletDatabase.SettlementOutcome.CONFLICT) {
+                QuantumHue.LOGGER.error("[Stock] Legacy cash receipt conflict for player={} amount={}",
+                        account.player, legacyCash);
             }
         }
+        settlePending(player.world, database, account, player);
         if (account.notices.isEmpty()) {
             return;
         }
@@ -420,7 +565,7 @@ public final class StockService {
         }
         snapshot.wallet = wallet;
         snapshot.escrow = account.escrow;
-        snapshot.equity = wallet + account.escrow + account.pendingCash + unrealizedTotal;
+        snapshot.equity = computeDisplayEquity(wallet, account, unrealizedTotal);
         snapshot.usedMargin = account.escrow;
         snapshot.available = wallet;
 
@@ -479,6 +624,23 @@ public final class StockService {
         return snapshot;
     }
 
+    static long computeDisplayEquity(long wallet, StockAccount account, long unrealizedTotal) {
+        BigInteger total = BigInteger.valueOf(wallet)
+                .add(BigInteger.valueOf(account.escrow))
+                .add(BigInteger.valueOf(account.pendingCash))
+                .add(BigInteger.valueOf(unrealizedTotal));
+        for (StockAccount.PendingSettlement settlement : account.pendingSettlements) {
+            total = total.add(BigInteger.valueOf(settlement.amount));
+        }
+        if (total.compareTo(BIG_LONG_MAX) > 0) {
+            return Long.MAX_VALUE;
+        }
+        if (total.compareTo(BIG_LONG_MIN) < 0) {
+            return Long.MIN_VALUE;
+        }
+        return total.longValue();
+    }
+
     private static StockSnapshot errorSnapshot(String error) {
         StockSnapshot snapshot = new StockSnapshot();
         snapshot.error = error == null ? "" : error;
@@ -512,19 +674,25 @@ public final class StockService {
         return true;
     }
 
-    /** 成交价：买入向上滑、卖出向下滑。 */
     private static long applySlippage(long price, int side) {
         if (side > 0) {
-            return StockConfig.ceilDiv(price * (StockConfig.SLIPPAGE_DENOMINATOR
+            return ceilDivExact(Math.multiplyExact(price, StockConfig.SLIPPAGE_DENOMINATOR
                     + StockConfig.SLIPPAGE_NUMERATOR), StockConfig.SLIPPAGE_DENOMINATOR);
         }
-        return price * (StockConfig.SLIPPAGE_DENOMINATOR - StockConfig.SLIPPAGE_NUMERATOR)
+        return Math.multiplyExact(price, StockConfig.SLIPPAGE_DENOMINATOR - StockConfig.SLIPPAGE_NUMERATOR)
                 / StockConfig.SLIPPAGE_DENOMINATOR;
     }
 
     private static long fee(long notional) {
-        return StockConfig.ceilDiv(Math.max(0L, notional) * StockConfig.FEE_NUMERATOR,
+        return ceilDivExact(Math.multiplyExact(Math.max(0L, notional), StockConfig.FEE_NUMERATOR),
                 StockConfig.FEE_DENOMINATOR);
+    }
+
+    private static long ceilDivExact(long value, long divisor) {
+        if (value <= 0L) {
+            return 0L;
+        }
+        return (value - 1L) / divisor + 1L;
     }
 
     private static String label(StockTradeRecord.Type type) {

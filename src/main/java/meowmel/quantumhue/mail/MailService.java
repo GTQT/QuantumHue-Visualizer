@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -424,17 +425,16 @@ public final class MailService {
         }
 
         if (mail.money > 0L) {
-            if (!EconomyBridge.available()) {
+            OptionalLong currentOpt = EconomyBridge.tryGet(player);
+            if (!currentOpt.isPresent()) {
                 return ClaimResult.failure("当前没有可用的货币系统，无法领取货币奖励");
             }
-            long current = EconomyBridge.get(player);
-            long next;
             try {
-                next = Math.addExact(current, mail.money);
+                Math.addExact(currentOpt.getAsLong(), mail.money);
             } catch (ArithmeticException overflow) {
                 return ClaimResult.failure("货币数量溢出，无法领取");
             }
-            if (!EconomyBridge.set(player, next)) {
+            if (!EconomyBridge.deposit(player, mail.money)) {
                 return ClaimResult.failure("货币发放失败，请稍后再试");
             }
         }

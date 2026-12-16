@@ -4,6 +4,7 @@ import io.netty.buffer.ByteBuf;
 import meowmel.quantumhue.market.BuyOrder;
 import meowmel.quantumhue.market.EconomyBridge;
 import meowmel.quantumhue.market.ShopDatabase;
+import meowmel.quantumhue.market.ShopDelivery;
 import meowmel.quantumhue.network.PacketHandler;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.text.TextComponentString;
@@ -11,6 +12,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
+import java.util.OptionalLong;
 import java.util.UUID;
 
 /** 把手里的物品卖给收购订单（含系统订单）。 */
@@ -70,11 +72,26 @@ public class MessageSellToOrder implements IMessage {
                 return;
             }
 
+            if (order.pricePerUnit < 0L) {
+                player.sendMessage(new TextComponentString("§c收购价格无效"));
+                return;
+            }
             long earnings;
             try {
                 earnings = Math.multiplyExact(order.pricePerUnit, (long) message.quantity);
             } catch (ArithmeticException overflow) {
                 player.sendMessage(new TextComponentString("§c价格溢出"));
+                return;
+            }
+            OptionalLong currentOpt = EconomyBridge.tryGet(player);
+            if (!currentOpt.isPresent()) {
+                player.sendMessage(new TextComponentString("§c当前没有可用的货币系统，无法出售"));
+                return;
+            }
+            try {
+                Math.addExact(currentOpt.getAsLong(), earnings);
+            } catch (ArithmeticException overflow) {
+                player.sendMessage(new TextComponentString("§c货币数量溢出，无法出售"));
                 return;
             }
             int total = ShopDatabase.countMatching(player.inventory, order.itemStack);
@@ -85,8 +102,10 @@ public class MessageSellToOrder implements IMessage {
                 return;
             }
 
-            if (EconomyBridge.available()) {
-                EconomyBridge.set(player, EconomyBridge.get(player) + earnings);
+            if (!EconomyBridge.deposit(player, earnings)) {
+                ShopDelivery.give(player, order.itemStack, message.quantity);
+                player.sendMessage(new TextComponentString("§c货币入账失败，物品已退回"));
+                return;
             }
             database.updateBuyOrderProgress(message.orderId, message.quantity);
 

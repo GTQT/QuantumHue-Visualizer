@@ -1,53 +1,45 @@
 package meowmel.quantumhue.stock;
 
+import meowmel.quantumhue.market.WalletDatabase;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
-import net.minecraft.world.storage.MapStorage;
 import net.minecraft.world.storage.WorldSavedData;
+import net.minecraftforge.common.util.Constants;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
-/**
- * 模拟交易的主世界存档：行情引擎状态 + 每个玩家的账户。
- *
- * <p>整份数据只有服务端会写，客户端拿到的是 {@link StockSnapshot} 的副本。
- * 每收一根 K 线、每次成交都会 {@link #markDirty()}，由原版按周期落盘。
- */
 public final class StockDatabase extends WorldSavedData {
 
     public static final String DATA_NAME = "quantumhue_stock";
 
-    private final StockMarket market = new StockMarket();
+    private final WalletDatabase ownerWallet;
+    private StockMarket market = new StockMarket();
     private final Map<UUID, StockAccount> accounts = new LinkedHashMap<>();
     private long sequence;
 
     public StockDatabase() {
-        this(DATA_NAME);
+        this((WalletDatabase) null);
     }
 
     public StockDatabase(String name) {
         super(name);
+        this.ownerWallet = null;
     }
 
-    /** 取主世界存档；不存在时创建并挂到 MapStorage 上。 */
+    public StockDatabase(WalletDatabase ownerWallet) {
+        super(DATA_NAME);
+        this.ownerWallet = ownerWallet;
+    }
+
     public static StockDatabase get(World world) {
-        if (world == null) {
-            return null;
-        }
-        MapStorage storage = world.getMapStorage();
-        if (storage == null) {
-            return null;
-        }
-        StockDatabase data = (StockDatabase) storage.getOrLoadData(StockDatabase.class, DATA_NAME);
-        if (data == null) {
-            data = new StockDatabase();
-            storage.setData(DATA_NAME, data);
-        }
-        return data;
+        WalletDatabase wallet = WalletDatabase.resolve(world);
+        return wallet != null && wallet.isHealthy() ? wallet.stockDatabase() : null;
     }
 
     public StockMarket market() {
@@ -70,10 +62,76 @@ public final class StockDatabase extends WorldSavedData {
         return ++sequence;
     }
 
+    public void clearState() {
+        sequence = 0L;
+        accounts.clear();
+        market = new StockMarket();
+    }
+
+    public NBTTagCompound writePayloadToNbt() {
+        return writeToNBT(new NBTTagCompound());
+    }
+
+    public void replaceState(ParsedPayload parsed) {
+        sequence = parsed.sequence;
+        accounts.clear();
+        market = new StockMarket();
+        if (parsed.marketTag != null) {
+            market.readFromNbt(parsed.marketTag);
+        }
+        accounts.putAll(parsed.accounts);
+    }
+
+    public static ParsedPayload parsePayloadStrict(NBTTagCompound nbt) {
+        if (nbt == null) {
+            return ParsedPayload.invalid("null stock compound");
+        }
+        if (!nbt.hasKey("seq", Constants.NBT.TAG_LONG)) {
+            return ParsedPayload.invalid("missing or non-long stock seq");
+        }
+        long seq = nbt.getLong("seq");
+        if (seq < 0L) {
+            return ParsedPayload.invalid("negative stock seq: " + seq);
+        }
+        if (!nbt.hasKey("market", Constants.NBT.TAG_COMPOUND)) {
+            return ParsedPayload.invalid("missing or non-compound stock market");
+        }
+        if (!nbt.hasKey("accounts", Constants.NBT.TAG_LIST)) {
+            return ParsedPayload.invalid("missing or non-list stock accounts");
+        }
+        NBTBase rawAccounts = nbt.getTag("accounts");
+        if (!(rawAccounts instanceof NBTTagList)) {
+            return ParsedPayload.invalid("stock accounts tag is not NBTTagList");
+        }
+        NBTTagList accountList = (NBTTagList) rawAccounts;
+        if (accountList.tagCount() > 0 && accountList.getTagType() != Constants.NBT.TAG_COMPOUND) {
+            return ParsedPayload.invalid("stock accounts element type=" + accountList.getTagType());
+        }
+
+        Map<UUID, StockAccount> parsedAccounts = new LinkedHashMap<>();
+        Set<UUID> seenPendingIds = new HashSet<>();
+        for (int i = 0; i < accountList.tagCount(); i++) {
+            NBTBase element = accountList.get(i);
+            if (!(element instanceof NBTTagCompound)) {
+                return ParsedPayload.invalid("non-compound stock account at index " + i);
+            }
+            StockAccount account = StockAccount.readFromNbtStrict((NBTTagCompound) element, seenPendingIds);
+            if (account == null) {
+                return ParsedPayload.invalid("invalid stock account or pending settlement at index " + i);
+            }
+            if (parsedAccounts.put(account.player, account) != null) {
+                return ParsedPayload.invalid("duplicate stock account UUID at index " + i);
+            }
+        }
+
+        return ParsedPayload.valid(seq, nbt.getCompoundTag("market").copy(), parsedAccounts);
+    }
+
     @Override
     public void readFromNBT(NBTTagCompound nbt) {
         sequence = nbt.getLong("seq");
         accounts.clear();
+        market = new StockMarket();
         if (nbt.hasKey("market")) {
             market.readFromNbt(nbt.getCompoundTag("market"));
         }
@@ -100,7 +158,35 @@ public final class StockDatabase extends WorldSavedData {
 
     @Override
     public void markDirty() {
-        // 存档只挂在主世界、只有服务端会改；客户端没有实例，直接落盘即可。
-        super.markDirty();
+        if (ownerWallet != null) {
+            ownerWallet.markDirty();
+        } else {
+            super.markDirty();
+        }
+    }
+
+    public static final class ParsedPayload {
+        public final boolean valid;
+        public final String error;
+        final long sequence;
+        final NBTTagCompound marketTag;
+        final Map<UUID, StockAccount> accounts;
+
+        private ParsedPayload(boolean valid, String error, long sequence,
+                              NBTTagCompound marketTag, Map<UUID, StockAccount> accounts) {
+            this.valid = valid;
+            this.error = error;
+            this.sequence = sequence;
+            this.marketTag = marketTag;
+            this.accounts = accounts;
+        }
+
+        static ParsedPayload valid(long sequence, NBTTagCompound marketTag, Map<UUID, StockAccount> accounts) {
+            return new ParsedPayload(true, null, sequence, marketTag, accounts);
+        }
+
+        static ParsedPayload invalid(String error) {
+            return new ParsedPayload(false, error, 0L, null, null);
+        }
     }
 }
