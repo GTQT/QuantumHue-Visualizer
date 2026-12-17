@@ -7,10 +7,8 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * 游戏规则监控与设置器——提供游戏规则的获取、设置、添加等操作，支持多种数据类型。
@@ -78,41 +76,25 @@ public class GameRuleMonitorNSetter {
         return gamerules;
     }
 
-    /** 获取特定游戏规则的完整值（数值经反射读取 GameRules.Value 内部字段） */
+    /** 获取特定游戏规则的完整值 */
     public static GameruleValue getGamerule(World world, String ruleName) {
         if (world == null) {
             LOGGER.warn("World object is null, cannot get gamerule: {}", ruleName);
             return null;
         }
-        if (!world.getGameRules().hasRule(ruleName)) {
+        return readGameruleValue(world.getGameRules(), ruleName);
+    }
+
+    static GameruleValue readGameruleValue(GameRules gameRules, String ruleName) {
+        if (gameRules == null || !gameRules.hasRule(ruleName)) {
             LOGGER.debug("Gamerule does not exist: {}", ruleName);
             return null;
         }
-        GameRules gameRules = world.getGameRules();
         String stringValue = gameRules.getString(ruleName);
         boolean booleanValue = gameRules.getBoolean(ruleName);
-        int intValue = 0;
+        int intValue = gameRules.getInt(ruleName);
         double doubleValue = 0.0;
-        try {
-            Field field = GameRules.class.getDeclaredField("theGameRules");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            TreeMap<String, Object> rulesMap = (TreeMap<String, Object>) field.get(gameRules);
-            Object valueObj = rulesMap.get(ruleName);
-            if (valueObj != null) {
-                Field intField = valueObj.getClass().getDeclaredField("valueInteger");
-                Field doubleField = valueObj.getClass().getDeclaredField("valueDouble");
-                intField.setAccessible(true);
-                doubleField.setAccessible(true);
-                intValue = intField.getInt(valueObj);
-                doubleValue = doubleField.getDouble(valueObj);
-            }
-        } catch (Exception e) {
-            LOGGER.warn("Failed to retrieve numeric values for gamerule {} via reflection: {}", ruleName, e.getMessage());
-            try {
-                intValue = Integer.parseInt(stringValue);
-            } catch (NumberFormatException ignored) {
-            }
+        if (stringValue != null) {
             try {
                 doubleValue = Double.parseDouble(stringValue);
             } catch (NumberFormatException ignored) {
