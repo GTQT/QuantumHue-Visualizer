@@ -4,24 +4,20 @@ import meowmel.quantumhue.tooltips.text.TooltipTextLine;
 import meowmel.quantumhue.tooltips.text.TooltipTextMarkup;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.BiFunction;
 
 public class TooltipUtils {
 
+    /**
+     * Returns the stable subtype string for an item stack, excluding volatile NBT such as
+     * {@code storedTime}, durability/damage, energy/charge, and timestamps.
+     */
     public static String getItemUniqueId(ItemStack stack) {
-        StringBuilder idBuilder = new StringBuilder();
-        idBuilder.append(stack.getItem().getRegistryName());
-        idBuilder.append("@").append(stack.getItemDamage());
-
-        NBTTagCompound nbt = stack.getTagCompound();
-        if (nbt != null) {
-            idBuilder.append("#").append(nbt.hashCode());
-        }
-
-        return idBuilder.toString();
+        return StableItemSubtype.of(stack).toStableId();
     }
 
     /**
@@ -29,14 +25,22 @@ public class TooltipUtils {
      * 标签已在 {@link TooltipTextMarkup#parse(String)} 中移除，不参与宽度计算。
      */
     public static List<TooltipTextLine> wrapTooltipText(List<TooltipTextLine> lines, FontRenderer font, int maxWidth) {
+        BiFunction<String, Integer, List<String>> splitter = font != null
+                ? font::listFormattedStringToWidth
+                : (text, width) -> Collections.singletonList(text);
+        return wrapTooltipText(lines, maxWidth, splitter);
+    }
+
+    static List<TooltipTextLine> wrapTooltipText(List<TooltipTextLine> lines, int maxWidth,
+                                                 BiFunction<String, Integer, List<String>> lineSplitter) {
         List<TooltipTextLine> wrappedLines = new ArrayList<>();
         for (TooltipTextLine line : lines) {
             if (line.text.isEmpty()) {
                 wrappedLines.add(line);
                 continue;
             }
-            List<String> pieces = font.listFormattedStringToWidth(line.text, maxWidth);
-            if (pieces.isEmpty()) {
+            List<String> pieces = lineSplitter.apply(line.text, maxWidth);
+            if (pieces == null || pieces.isEmpty()) {
                 wrappedLines.add(line);
                 continue;
             }

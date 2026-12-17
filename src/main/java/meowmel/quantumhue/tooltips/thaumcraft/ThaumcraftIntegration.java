@@ -1,5 +1,6 @@
 package meowmel.quantumhue.tooltips.thaumcraft;
 
+import meowmel.quantumhue.QuantumHue;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.common.Loader;
 import thaumcraft.api.aspects.AspectList;
@@ -22,17 +23,18 @@ public class ThaumcraftIntegration {
     }
 
     /**
-     * 获取物品的要素列表
+     * 获取物品的要素列表；若物品不含任何要素则显式归一化为 {@code null}，避免缓存残留旧要素。
      */
     public static AspectList getAspects(ItemStack stack) {
-        if (!isThaumcraftLoaded || stack.isEmpty()) {
+        if (!isThaumcraftLoaded || stack == null || stack.isEmpty()) {
             return null;
         }
 
         try {
-            return ThaumcraftCraftingManager.getObjectTags(stack);
+            AspectList aspects = ThaumcraftCraftingManager.getObjectTags(stack);
+            return aspects == null || aspects.size() == 0 ? null : aspects;
         } catch (NoClassDefFoundError | Exception e) {
-            System.out.println("[QuantumHue] Thaumcraft integration disabled: " + e.getMessage());
+            QuantumHue.LOGGER.warn("Thaumcraft aspect lookup failed", e);
             return null;
         }
     }
@@ -48,7 +50,7 @@ public class ThaumcraftIntegration {
         try {
             return ModConfig.CONFIG_GRAPHICS.showTags;
         } catch (NoClassDefFoundError | Exception e) {
-            System.out.println("[QuantumHue] Thaumcraft config access failed: " + e.getMessage());
+            QuantumHue.LOGGER.warn("Thaumcraft config access failed", e);
             return false;
         }
     }

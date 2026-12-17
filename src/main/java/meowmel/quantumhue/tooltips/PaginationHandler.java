@@ -23,6 +23,14 @@ public class PaginationHandler {
      * @param keyState     翻页按键的跨帧状态
      */
     public void calculatePagination(TooltipContent content, int screenHeight, KeyState keyState) {
+        boolean ctrlDown = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
+        boolean cDown = Keyboard.isKeyDown(Keyboard.KEY_C);
+        boolean zDown = Keyboard.isKeyDown(Keyboard.KEY_Z);
+        calculatePagination(content, screenHeight, keyState, ctrlDown, cDown, zDown, System.currentTimeMillis());
+    }
+
+    void calculatePagination(TooltipContent content, int screenHeight, KeyState keyState,
+                             boolean ctrlDown, boolean cDown, boolean zDown, long currentTime) {
         List<TooltipTextLine> sourceLines = content.activeLines();
 
         int fixedLineCount = 2;
@@ -51,7 +59,7 @@ public class PaginationHandler {
             return;
         }
 
-        setupPagination(content, maxLinesPerPage, keyState, sourceLines);
+        setupPagination(content, maxLinesPerPage, keyState, sourceLines, ctrlDown, cDown, zDown, currentTime);
     }
 
     private void resetPagination(TooltipContent content) {
@@ -62,16 +70,12 @@ public class PaginationHandler {
     }
 
     private void setupPagination(TooltipContent content, int maxLinesPerPage, KeyState keyState,
-                                 List<TooltipTextLine> sourceLines) {
+                                 List<TooltipTextLine> sourceLines,
+                                 boolean ctrlDown, boolean cDown, boolean zDown, long currentTime) {
         content.needsPagination = true;
         content.totalPages = (int) Math.ceil((double) sourceLines.size() / maxLinesPerPage);
-        // 页码挂在 content 上，随物品身份重建；这里只负责把越界的页码拉回范围内
-        content.currentPage = Math.min(content.currentPage, content.totalPages - 1);
-
-        long currentTime = System.currentTimeMillis();
-        boolean ctrlDown = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
-        boolean cDown = Keyboard.isKeyDown(Keyboard.KEY_C);
-        boolean zDown = Keyboard.isKeyDown(Keyboard.KEY_Z);
+        // 页码挂在 content 上，内容行数收缩时将越界页码钳回有效范围
+        content.currentPage = Math.max(0, Math.min(content.currentPage, content.totalPages - 1));
 
         boolean cPressedThisFrame = cDown && !keyState.wasCPressed;
         boolean zPressedThisFrame = zDown && !keyState.wasZPressed;

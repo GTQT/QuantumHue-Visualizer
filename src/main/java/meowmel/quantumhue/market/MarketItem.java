@@ -3,7 +3,9 @@ package meowmel.quantumhue.market;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.text.ITextComponent;
-import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.util.text.TextFormatting;
 
 import java.util.UUID;
 
@@ -81,18 +83,22 @@ public abstract class MarketItem {
     public ITextComponent getRemainingTimeComponent() {
         long remaining = getRemainingTime();
         if (remaining <= 0) {
-            return new TextComponentString("§c已过期");
+            return new TextComponentTranslation("quantumhue.shop.time.expired")
+                    .setStyle(new Style().setColor(TextFormatting.RED));
         }
         long hours = remaining / (1000L * 60L * 60L);
         long minutes = (remaining % (1000L * 60L * 60L)) / (1000L * 60L);
         if (hours >= 24) {
             long days = hours / 24L;
-            return new TextComponentString(String.format("§a%s天%s小时", days, hours % 24L));
+            return new TextComponentTranslation("quantumhue.shop.time.days_hours", days, hours % 24L)
+                    .setStyle(new Style().setColor(TextFormatting.GREEN));
         }
         if (hours > 0) {
-            return new TextComponentString(String.format("§a%s小时%s分钟", hours, minutes));
+            return new TextComponentTranslation("quantumhue.shop.time.hours_minutes", hours, minutes)
+                    .setStyle(new Style().setColor(TextFormatting.GREEN));
         }
-        return new TextComponentString(String.format("§e%s分钟", minutes));
+        return new TextComponentTranslation("quantumhue.shop.time.minutes", minutes)
+                .setStyle(new Style().setColor(TextFormatting.YELLOW));
     }
 
     /** 设置过期时间（相对当前时间的小时数）。 */

@@ -4,6 +4,7 @@ import meowmel.quantumhue.QuantumHueConfig;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.LoaderState;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -26,7 +27,10 @@ import java.util.regex.Pattern;
 @SideOnly(Side.CLIENT)
 public final class Ae2TooltipNormalizer {
 
-    private static final boolean AE2_LOADED = Loader.isModLoaded("ae2");
+    private static final boolean AE2_LOADED =
+            Loader.instance().getLoaderState() != LoaderState.NOINIT
+                    && !Loader.instance().getIndexedModList().isEmpty()
+                    && Loader.isModLoaded("ae2");
     private static final String[] MAGNITUDES = { "k", "M", "G", "T", "P", "E" };
 
     /**

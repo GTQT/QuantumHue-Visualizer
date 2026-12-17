@@ -11,11 +11,13 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.text.TextFormatting;
 import meowmel.quantumhue.QuantumHueConfig;
+import meowmel.quantumhue.tooltips.applecore.AppleSkinIntegration;
 import meowmel.quantumhue.tooltips.applecore.AppleSkinRenderer;
 import meowmel.quantumhue.tooltips.bars.SmartBarRenderer;
 import meowmel.quantumhue.tooltips.text.TooltipTextRenderer;
 import meowmel.quantumhue.tooltips.thaumcraft.ThaumcraftIntegration;
 import meowmel.quantumhue.tooltips.thaumcraft.ThaumcraftRenderer;
+import thaumcraft.api.aspects.AspectList;
 
 import java.util.List;
 
@@ -836,7 +838,7 @@ public class TooltipRenderer {
 
         // Thaumcraft 要素图标
         if (ThaumcraftIntegration.isThaumcraftAvailable() && content.shouldShowAspects() && aspectRenderY != -1) {
-            ThaumcraftRenderer.renderAspectIcons(content.aspects, layout.x + 4, aspectRenderY);
+            ThaumcraftRenderer.renderAspectIcons((AspectList) content.aspects, layout.x + 4, aspectRenderY);
         }
 
         // 分页提示
@@ -846,8 +848,9 @@ public class TooltipRenderer {
         }
 
         // AppleCore 食物信息
-        if (content.shouldShowFoodInfo()) {
-            AppleSkinRenderer.renderFoodInfo(content.foodInfo, layout.x + 4, currentY, layout.width - 8);
+        if (AppleSkinIntegration.isAppleSkinAvailable() && content.shouldShowFoodInfo()) {
+            AppleSkinRenderer.renderFoodInfo(
+                    (AppleSkinIntegration.FoodInfo) content.foodInfo, layout.x + 4, currentY, layout.width - 8);
         }
     }
 

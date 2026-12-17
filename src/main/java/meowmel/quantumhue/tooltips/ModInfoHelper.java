@@ -6,6 +6,7 @@ import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.ModContainer;
 
 import java.util.List;
+import java.util.Map;
 
 public class ModInfoHelper {
 
@@ -15,7 +16,8 @@ public class ModInfoHelper {
         String modId = itemStack.getItem().getCreatorModId(itemStack);
         if (modId == null) return null;
 
-        ModContainer modContainer = Loader.instance().getIndexedModList().get(modId);
+        Map<String, ModContainer> mods = Loader.instance().getIndexedModList();
+        ModContainer modContainer = mods != null ? mods.get(modId) : null;
         return modContainer != null ? modContainer.getName() : null;
     }
 

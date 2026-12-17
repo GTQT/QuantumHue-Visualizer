@@ -7,7 +7,10 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.Style;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
@@ -107,27 +110,9 @@ public class SystemShopScheduler {
         if (world.getMinecraftServer() == null) {
             return;
         }
-        if (buyOrders.isEmpty() && sellOrders.isEmpty()) {
+        List<ITextComponent> messages = buildBroadcastMessages(buyOrders, sellOrders);
+        if (messages.isEmpty()) {
             return;
-        }
-        List<ITextComponent> messages = new ArrayList<>();
-        if (!buyOrders.isEmpty()) {
-            messages.add(new TextComponentString("§6§l=== 系统收购 ==="));
-            for (BuyOrder order : buyOrders) {
-                messages.add(new TextComponentString(String.format(
-                        "§7收购 §b%1$s §7x%2$s §7@ §e%3$s§7货币/个 §8(%4$s§8)",
-                        order.itemStack.getTextComponent(), order.quantity, order.pricePerUnit,
-                        order.getRemainingTimeComponent())));
-            }
-        }
-        if (!sellOrders.isEmpty()) {
-            messages.add(new TextComponentString("§6§l=== 系统出售 ==="));
-            for (TradeItem listing : sellOrders) {
-                messages.add(new TextComponentString(String.format(
-                        "§7出售 §b%1$s §7x%2$s §7@ §e%3$s§7货币/个 §8(%4$s§8)",
-                        listing.itemStack.getTextComponent(), listing.quantity, listing.pricePerUnit,
-                        listing.getRemainingTimeComponent())));
-            }
         }
         for (EntityPlayerMP player : world.getMinecraftServer().getPlayerList().getPlayers()) {
             if (player == null) {
@@ -137,6 +122,80 @@ public class SystemShopScheduler {
                 player.sendMessage(message);
             }
         }
+    }
+
+    static List<ITextComponent> buildBroadcastMessages(List<BuyOrder> buyOrders, List<TradeItem> sellOrders) {
+        boolean hasBuy = buyOrders != null && !buyOrders.isEmpty();
+        boolean hasSell = sellOrders != null && !sellOrders.isEmpty();
+        if (!hasBuy && !hasSell) {
+            return Collections.emptyList();
+        }
+        List<ITextComponent> messages = new ArrayList<>();
+        if (hasBuy) {
+            messages.add(new TextComponentTranslation("quantumhue.shop.broadcast.buy_header")
+                    .setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true)));
+            for (BuyOrder order : buyOrders) {
+                if (order != null) {
+                    messages.add(formatBuyOrderMessage(order));
+                }
+            }
+        }
+        if (hasSell) {
+            messages.add(new TextComponentTranslation("quantumhue.shop.broadcast.sell_header")
+                    .setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true)));
+            for (TradeItem listing : sellOrders) {
+                if (listing != null) {
+                    messages.add(formatSellOrderMessage(listing));
+                }
+            }
+        }
+        return messages;
+    }
+
+    static ITextComponent formatBuyOrderMessage(BuyOrder order) {
+        return formatOrderBroadcast(
+                "quantumhue.shop.broadcast.buy_entry",
+                order.itemStack,
+                order.quantity,
+                order.pricePerUnit,
+                order.getRemainingTimeComponent());
+    }
+
+    static ITextComponent formatSellOrderMessage(TradeItem listing) {
+        return formatOrderBroadcast(
+                "quantumhue.shop.broadcast.sell_entry",
+                listing.itemStack,
+                listing.quantity,
+                listing.pricePerUnit,
+                listing.getRemainingTimeComponent());
+    }
+
+    private static ITextComponent formatOrderBroadcast(String translationKey, ItemStack stack,
+                                                       int quantity, long pricePerUnit,
+                                                       ITextComponent remainingTime) {
+        ItemStack safeStack = stack == null ? ItemStack.EMPTY : stack;
+        ITextComponent itemComponent = safeStack.getTextComponent();
+        ITextComponent quantityComponent = new TextComponentString(String.valueOf(quantity))
+                .setStyle(new Style().setColor(TextFormatting.GRAY));
+        ITextComponent priceComponent = new TextComponentString(String.valueOf(pricePerUnit))
+                .setStyle(new Style().setColor(TextFormatting.YELLOW));
+        ITextComponent timeBody = remainingTime == null
+                ? new TextComponentTranslation("quantumhue.shop.time.expired")
+                        .setStyle(new Style().setColor(TextFormatting.RED))
+                : remainingTime.createCopy();
+        ITextComponent remainingComponent = new TextComponentString("(")
+                .setStyle(new Style().setColor(TextFormatting.DARK_GRAY))
+                .appendSibling(timeBody)
+                .appendSibling(new TextComponentString(")")
+                        .setStyle(new Style().setColor(TextFormatting.DARK_GRAY)));
+
+        return new TextComponentTranslation(
+                translationKey,
+                itemComponent,
+                quantityComponent,
+                priceComponent,
+                remainingComponent
+        ).setStyle(new Style().setColor(TextFormatting.GRAY));
     }
 
     private List<ShopConfig.PoolEntry> selectRandom(List<ShopConfig.PoolEntry> pool, int count) {

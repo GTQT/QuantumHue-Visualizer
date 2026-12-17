@@ -1,9 +1,7 @@
 package meowmel.quantumhue.tooltips;
 
-import meowmel.quantumhue.tooltips.applecore.AppleSkinIntegration;
 import meowmel.quantumhue.tooltips.bars.SmartBar;
 import meowmel.quantumhue.tooltips.text.TooltipTextLine;
-import thaumcraft.api.aspects.AspectList;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -48,18 +46,18 @@ public class TooltipContent {
     int currentPage = 0;
     int maxLinesPerPage = 0;
 
-    /** 打字机时钟的稳定身份（物品唯一 id），由 {@link TooltipState} 写入。 */
+    /** 打字机时钟的稳定悬停会话身份（{@link TooltipState#sessionId}），由 {@link TooltipState} 写入。 */
     public String cacheKey;
 
     /** 当前是否用数值条替换正文行；按住 Shift 时置为 false，回退纯文字。 */
     private boolean smartBarsActive = true;
 
-    /** Thaumcraft 要素信息，未安装时保持 null。 */
-    AspectList aspects = null;
+    /** Thaumcraft 要素信息（运行时为 {@code AspectList}），未安装或物品无要素时为 null。 */
+    Object aspects = null;
     boolean showAspects = false;
 
-    /** AppleSkin 食物信息，未安装时保持 null。 */
-    AppleSkinIntegration.FoodInfo foodInfo = null;
+    /** AppleSkin 食物信息（运行时为 {@code AppleSkinIntegration.FoodInfo}），未安装或非食物时为 null。 */
+    Object foodInfo = null;
     boolean showFoodInfo = false;
 
     TooltipContent(String itemName, String modName, List<TooltipTextLine> remainingLines,

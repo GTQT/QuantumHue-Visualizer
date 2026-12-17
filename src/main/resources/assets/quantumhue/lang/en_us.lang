@@ -75,3 +75,13 @@ quantumhue.gamerule.doDaylightCycle.tooltip.description=Day/night cycle
 
 # Main menu
 quantumhue.menu.github=GitHub
+
+# System shop broadcast
+quantumhue.shop.broadcast.buy_header==== System Buy Orders ===
+quantumhue.shop.broadcast.sell_header==== System Sell Listings ===
+quantumhue.shop.broadcast.buy_entry=Buying %1$s x%2$s @ %3$s currency/ea %4$s
+quantumhue.shop.broadcast.sell_entry=Selling %1$s x%2$s @ %3$s currency/ea %4$s
+quantumhue.shop.time.expired=Expired
+quantumhue.shop.time.days_hours=%1$sd %2$sh
+quantumhue.shop.time.hours_minutes=%1$sh %2$sm
+quantumhue.shop.time.minutes=%1$sm

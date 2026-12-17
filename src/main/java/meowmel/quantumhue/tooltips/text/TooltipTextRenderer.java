@@ -59,6 +59,12 @@ public class TooltipTextRenderer {
     private Timing current;
     private boolean failed;
 
+    /** 打字机时钟键：基于会话 ID（{@code content.cacheKey}）与当前页码组合。 */
+    public static String typewriterClockKey(TooltipContent content) {
+        String sessionKey = content.cacheKey != null ? content.cacheKey : content.itemName;
+        return sessionKey + '\u0000' + content.getCurrentPage();
+    }
+
     /** 每帧开始时调用一次。检测 Tooltip 重新打开/翻页并重置打字机时钟。 */
     public void beginFrame(TooltipContent content, List<TooltipLine> lines, FontRenderer font) {
         if (font == null) return;
@@ -69,8 +75,7 @@ public class TooltipTextRenderer {
         long now = System.currentTimeMillis();
         frameTime = now;
 
-        String key = (content.cacheKey != null ? content.cacheKey : content.itemName)
-                + '\u0000' + content.getCurrentPage();
+        String key = typewriterClockKey(content);
         Timing timing = timings.get(key);
         if (timing == null || now - timing.lastSeen > TOOLTIP_RESTART_GAP_MS) {
             QuantumHueConfig.TooltipTextEffects cfg = config();

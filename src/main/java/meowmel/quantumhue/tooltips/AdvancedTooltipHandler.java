@@ -10,11 +10,14 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.text.TextFormatting;
+import net.minecraftforge.client.event.GuiOpenEvent;
+import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.client.event.RenderTooltipEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.apache.logging.log4j.LogManager;
@@ -41,13 +44,73 @@ public class AdvancedTooltipHandler {
     private final ItemIconAnimation itemIconAnimation = new ItemIconAnimation();
     private final EquipmentCompareHandler compareHandler = new EquipmentCompareHandler();
 
-    /**
-     * 当前悬停物品的 tooltip 状态。装备对比会在同一帧渲染多个 tooltip，
-     * 因此状态按物品身份各自持有，互不覆盖。
-     */
-    private TooltipState state = null;
+    private final TooltipHoverSessionManager sessionManager = new TooltipHoverSessionManager();
+    private final TooltipState.VisualMetadataProvider visualMetadataProvider =
+            new TooltipState.VisualMetadataProvider() {
+                @Override
+                public TooltipColors resolveColors(ItemStack stack) {
+                    return TooltipColorHelper.getTooltipColors(stack);
+                }
+
+                @Override
+                public Object resolveAspects(ItemStack stack) {
+                    return ThaumcraftIntegration.isThaumcraftAvailable()
+                            ? ThaumcraftIntegration.getAspects(stack)
+                            : null;
+                }
+
+                @Override
+                public Object resolveFoodInfo(ItemStack stack) {
+                    return AppleSkinIntegration.isAppleSkinAvailable()
+                            ? AppleSkinIntegration.getFoodInfo(stack, Minecraft.getMinecraft().player)
+                            : null;
+                }
+            };
+
     private TooltipLayout lastRenderedLayout = null;
     private long lastRenderTime = 0;
+    private boolean renderedItemTooltipThisFrame = false;
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onGuiOpen(GuiOpenEvent event) {
+        sessionManager.onScreenChanged(event.getGui());
+        resetScreenAnimationState();
+    }
+
+    @SubscribeEvent
+    public void onDrawScreenPre(GuiScreenEvent.DrawScreenEvent.Pre event) {
+        renderedItemTooltipThisFrame = false;
+        if (sessionManager.syncScreen(event.getGui())) {
+            resetScreenAnimationState();
+        }
+    }
+
+    @SubscribeEvent
+    public void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        GuiScreen currentScreen = Minecraft.getMinecraft().currentScreen;
+        if (currentScreen == null) {
+            if (sessionManager.syncScreen(null)) {
+                resetScreenAnimationState();
+            }
+            renderedItemTooltipThisFrame = false;
+            return;
+        }
+        if (!renderedItemTooltipThisFrame) {
+            sessionManager.onLeaveHover();
+        }
+        renderedItemTooltipThisFrame = false;
+    }
+
+    private void resetScreenAnimationState() {
+        renderedItemTooltipThisFrame = false;
+        lastRenderedLayout = null;
+        tooltipAnimation.stopAnimation();
+        itemIconAnimation.stop();
+        compareHandler.clearStates();
+    }
 
     /** 在 tooltip 末尾补一行模组名，已存在时跳过。 */
     @SubscribeEvent(priority = EventPriority.LOW)
@@ -72,11 +135,12 @@ public class AdvancedTooltipHandler {
         event.setCanceled(true);
         try {
             if (event.getStack().isEmpty()) {
-                state = null;
+                sessionManager.onLeaveHover();
                 tooltipAnimation.stopAnimation();
                 itemIconAnimation.stop();
                 renderSimpleTooltip(event);
             } else {
+                renderedItemTooltipThisFrame = true;
                 renderCustomItemTooltip(event);
             }
         } catch (Throwable t) {
@@ -100,37 +164,38 @@ public class AdvancedTooltipHandler {
         return false;
     }
 
-    /** 物品与上一帧不同时重建状态；500ms 内从上一布局过渡，避免相邻 tooltip 跳变。 */
-    private TooltipState getOrCreateState(ItemStack stack) {
-        String itemId = TooltipUtils.getItemUniqueId(stack);
-        if (state == null || !state.itemId.equals(itemId)) {
-            if (QuantumHueConfig.tooltip_animation.enabled) {
+    /**
+     * 按三层模型解析当前悬停会话：仅在屏幕/来源槽位/稳定子类型变化或重新进入悬停时
+     * 新建会话并触发入场动画；动态 NBT 跳动仅刷新内容与视觉元数据缓存。
+     */
+    private TooltipState resolveHoverSession(RenderTooltipEvent.Pre event, ItemStack stack) {
+        GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+        HoverSourceKey hoverSource = HoverSourceResolver.resolve(screen, stack, event.getX(), event.getY());
+        TooltipHoverSessionManager.SessionResult resolved = sessionManager.resolveHover(
+                screen, hoverSource, stack, visualMetadataProvider);
+        if (resolved.screenChanged) {
+            lastRenderedLayout = null;
+            tooltipAnimation.stopAnimation();
+            itemIconAnimation.stop();
+            compareHandler.clearStates();
+        }
+        if (resolved.newSession) {
+            if (QuantumHueConfig.tooltip_animation.enabled && !resolved.screenChanged) {
                 long timeSinceLastRender = System.currentTimeMillis() - lastRenderTime;
                 if (timeSinceLastRender < ANIMATION_THRESHOLD_MS && lastRenderedLayout != null) {
                     tooltipAnimation.startAnimation(lastRenderedLayout);
                 }
             }
-
-            TooltipState next = new TooltipState(itemId);
-            next.colors = TooltipColorHelper.getTooltipColors(stack);
-            if (ThaumcraftIntegration.isThaumcraftAvailable()) {
-                next.aspects = ThaumcraftIntegration.getAspects(stack);
-            }
-            if (AppleSkinIntegration.isAppleSkinAvailable()) {
-                next.foodInfo = AppleSkinIntegration.getFoodInfo(stack, Minecraft.getMinecraft().player);
-            }
-
-            state = next;
             itemIconAnimation.trigger();
         }
-        return state;
+        return resolved.state;
     }
 
-    /** 物品 tooltip 主流程：解析内容 → 分页 → 布局 → 动画 → 绘制 → 装备对比。 */
+    /** 物品 tooltip 主流程：解析会话 → 内容缓存 → 分页 → 布局 → 动画 → 绘制 → 装备对比。 */
     private void renderCustomItemTooltip(RenderTooltipEvent.Pre event) {
         ItemStack stack = event.getStack();
-        TooltipState current = getOrCreateState(stack);
-        TooltipColors colors = current.colors;
+        TooltipState current = resolveHoverSession(event, stack);
+        TooltipColors colors = current.getColors();
         if (colors == null) {
             colors = TooltipColorHelper.getTooltipColors(stack);
         }
@@ -155,7 +220,8 @@ public class AdvancedTooltipHandler {
         if (QuantumHueConfig.equipmentComparison.enabled && !stack.isEmpty()) {
             GlStateManager.pushMatrix();
             try {
-                compareHandler.renderComparisons(stack, content, layout, colors, event, font);
+                compareHandler.renderComparisons(
+                        stack, content, layout, colors, event, font, sessionManager.currentScreenToken());
             } catch (Throwable t) {
                 // 对比只是附加信息，失败了不应连累已经画好的主 tooltip
                 LOGGER.error("QuantumHue equipment comparison rendering failed", t);
@@ -169,15 +235,11 @@ public class AdvancedTooltipHandler {
     }
 
     private void applyEnvironment(TooltipContent content, TooltipState current) {
-        if (ThaumcraftIntegration.isThaumcraftAvailable() && current.aspects != null) {
-            content.aspects = current.aspects;
-            content.showAspects = isShiftDown() != ThaumcraftIntegration.shouldShowAspectsByDefault();
-        }
-
-        if (AppleSkinIntegration.isAppleSkinAvailable() && current.foodInfo != null) {
-            content.foodInfo = current.foodInfo;
-            content.showFoodInfo = AppleSkinIntegration.shouldShowFoodInfo();
-        }
+        boolean showAspects = ThaumcraftIntegration.isThaumcraftAvailable()
+                && (isShiftDown() != ThaumcraftIntegration.shouldShowAspectsByDefault());
+        boolean showFoodInfo = AppleSkinIntegration.isAppleSkinAvailable()
+                && AppleSkinIntegration.shouldShowFoodInfo();
+        current.applyVisualMetadata(content, showAspects, showFoodInfo);
     }
 
     /**

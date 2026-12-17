@@ -69,6 +69,25 @@ public class GregtechIntegration {
         return -1;
     }
 
+    /**
+     * Returns a stable subtype identifier for GregTech tools (tool id + tool material),
+     * excluding volatile durability/charge state.
+     */
+    public static String getToolSubtype(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return null;
+        }
+        if (stack.getItem() instanceof IGTTool tool) {
+            Material toolMat = tool.getToolMaterial(stack);
+            String toolId = tool.getToolId();
+            if (toolMat != null) {
+                return (toolId != null ? toolId : "") + ":" + toolMat.getRegistryName();
+            }
+            return toolId;
+        }
+        return null;
+    }
+
     private static Material extractMaterial(ItemStack stack) {
         Material mat = MetaPrefixItem.tryGetMaterial(stack);
         if (mat != null) return mat;

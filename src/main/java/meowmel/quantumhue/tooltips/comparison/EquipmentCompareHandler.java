@@ -1,8 +1,18 @@
 package meowmel.quantumhue.tooltips.comparison;
 
 import meowmel.quantumhue.QuantumHueConfig;
-import meowmel.quantumhue.tooltips.*;
-import meowmel.quantumhue.tooltips.text.TooltipTextLine;
+import meowmel.quantumhue.tooltips.GLStateHelper;
+import meowmel.quantumhue.tooltips.HoverSourceKey;
+import meowmel.quantumhue.tooltips.StableItemSubtype;
+import meowmel.quantumhue.tooltips.TooltipColorHelper;
+import meowmel.quantumhue.tooltips.TooltipColors;
+import meowmel.quantumhue.tooltips.TooltipContent;
+import meowmel.quantumhue.tooltips.TooltipContentExtractor;
+import meowmel.quantumhue.tooltips.TooltipLayout;
+import meowmel.quantumhue.tooltips.TooltipLayoutManager;
+import meowmel.quantumhue.tooltips.TooltipRenderer;
+import meowmel.quantumhue.tooltips.TooltipSessionKey;
+import meowmel.quantumhue.tooltips.TooltipState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
@@ -38,23 +48,49 @@ public class EquipmentCompareHandler {
             "key.categories.inventory"
     );
 
+    private static final TooltipState.VisualMetadataProvider COMPARISON_METADATA_PROVIDER =
+            new TooltipState.VisualMetadataProvider() {
+                @Override
+                public TooltipColors resolveColors(ItemStack stack) {
+                    return TooltipColorHelper.getTooltipColors(stack);
+                }
+
+                @Override
+                public Object resolveAspects(ItemStack stack) {
+                    return null;
+                }
+
+                @Override
+                public Object resolveFoodInfo(ItemStack stack) {
+                    return null;
+                }
+            };
+
     private static boolean comparisonsActive = false;
     private static boolean isRenderingComparisons = false;
 
-    /** 每件已装备物品一份状态，复用文本解析/换行结果；最多缓存 8 件。 */
-    private final Map<String, TooltipState> comparisonStates =
-            new LinkedHashMap<String, TooltipState>(4, 0.75f, true) {
+    /** 每件已装备物品按 (screenToken + equipmentSlot + stableSubtype) 持有一份会话状态；最多缓存 8 件。 */
+    private final Map<TooltipSessionKey, TooltipState> comparisonStates =
+            new LinkedHashMap<TooltipSessionKey, TooltipState>(4, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, TooltipState> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<TooltipSessionKey, TooltipState> eldest) {
                     return size() > 8;
                 }
             };
+
+    private long lastScreenToken = Long.MIN_VALUE;
+    private long nextComparisonSession = 0L;
 
     private final TooltipContentExtractor contentExtractor = new TooltipContentExtractor();
     private final TooltipLayoutManager layoutManager = new TooltipLayoutManager();
     private final TooltipRenderer tooltipRenderer = new TooltipRenderer();
     private final ComparisonLayoutManager comparisonLayoutManager = new ComparisonLayoutManager();
     private final ComparisonBadgeRenderer badgeRenderer = new ComparisonBadgeRenderer();
+
+    public void clearStates() {
+        comparisonStates.clear();
+        lastScreenToken = Long.MIN_VALUE;
+    }
 
     // ── 按键绑定注册 ──
 
@@ -150,6 +186,21 @@ public class EquipmentCompareHandler {
                                      TooltipColors primaryColors,
                                      RenderTooltipEvent.Pre event,
                                      FontRenderer font) {
+        return renderComparisons(hoveredStack, hoveredContent, primaryLayout, primaryColors, event, font, 0L);
+    }
+
+    /**
+     * 渲染装备对比Tooltip。
+     *
+     * @return true 如果成功渲染了对比
+     */
+    public boolean renderComparisons(ItemStack hoveredStack,
+                                     TooltipContent hoveredContent,
+                                     TooltipLayout primaryLayout,
+                                     TooltipColors primaryColors,
+                                     RenderTooltipEvent.Pre event,
+                                     FontRenderer font,
+                                     long screenToken) {
 
         // 防护：防止递归
         if (isRenderingComparisons) return false;
@@ -160,6 +211,11 @@ public class EquipmentCompareHandler {
 
         if (player == null || screen == null) return false;
 
+        if (screenToken != lastScreenToken) {
+            comparisonStates.clear();
+            lastScreenToken = screenToken;
+        }
+
         // 检查是否启用且激活
         if (!QuantumHueConfig.equipmentComparison.enabled) return false;
         if (!isActive()) return false;
@@ -167,6 +223,8 @@ public class EquipmentCompareHandler {
         // 查找已装备物品
         List<ItemStack> equippedItems = findEquippedItems(hoveredStack, player);
         if (equippedItems.isEmpty()) return false;
+
+        EntityEquipmentSlot comparisonSlot = EntityLiving.getSlotForItemStack(hoveredStack);
 
         isRenderingComparisons = true;
 
@@ -180,19 +238,26 @@ public class EquipmentCompareHandler {
                 // 获取Tooltip文本行
                 List<String> rawLines = screen.getItemToolTip(equippedStack);
 
-                // 复用每件装备自己的状态：文本行不变时跳过解析与换行
-                String itemId = TooltipUtils.getItemUniqueId(equippedStack);
-                TooltipState state = comparisonStates.get(itemId);
+                // Layer A: 以 (screenToken + equipmentSlot + stableSubtype) 隔离会话，动态 NBT 跳动不重建
+                TooltipSessionKey sessionKey = new TooltipSessionKey(
+                        screenToken,
+                        HoverSourceKey.equipmentSlot(comparisonSlot),
+                        StableItemSubtype.of(equippedStack));
+                TooltipState state = comparisonStates.get(sessionKey);
                 if (state == null) {
-                    state = new TooltipState(itemId);
-                    comparisonStates.put(itemId, state);
+                    state = new TooltipState("qh-compare-" + (++nextComparisonSession), sessionKey);
+                    comparisonStates.put(sessionKey, state);
                 }
+                state.refreshVisualMetadata(equippedStack, COMPARISON_METADATA_PROVIDER);
                 TooltipContent content = state.resolveContent(rawLines, equippedStack, contentExtractor, font);
                 content.setSmartBarsActive(!isShiftDown());
                 content.showAllLines();
 
-                // 获取颜色
-                TooltipColors colors = TooltipColorHelper.getTooltipColors(equippedStack);
+                // 获取缓存的 Layer-C 颜色
+                TooltipColors colors = state.getColors();
+                if (colors == null) {
+                    colors = TooltipColorHelper.getTooltipColors(equippedStack);
+                }
 
                 // 计算独立布局（位置会被后续调整）
                 TooltipLayout layout = layoutManager.calculateLayout(content, event);

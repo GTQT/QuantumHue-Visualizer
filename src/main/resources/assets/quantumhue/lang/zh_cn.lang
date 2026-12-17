@@ -75,3 +75,13 @@ quantumhue.gamerule.doDaylightCycle.tooltip.description=昼夜交替
 
 # 主菜单
 quantumhue.menu.github=GitHub
+
+# 系统商店公告
+quantumhue.shop.broadcast.buy_header==== 系统收购 ===
+quantumhue.shop.broadcast.sell_header==== 系统出售 ===
+quantumhue.shop.broadcast.buy_entry=收购 %1$s x%2$s @ %3$s货币/个 %4$s
+quantumhue.shop.broadcast.sell_entry=出售 %1$s x%2$s @ %3$s货币/个 %4$s
+quantumhue.shop.time.expired=已过期
+quantumhue.shop.time.days_hours=%1$s天%2$s小时
+quantumhue.shop.time.hours_minutes=%1$s小时%2$s分钟
+quantumhue.shop.time.minutes=%1$s分钟
