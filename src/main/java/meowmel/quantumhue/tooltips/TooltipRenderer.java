@@ -522,28 +522,32 @@ public class TooltipRenderer {
         boolean pulsing = Math.abs(pagePulse - 1.0F) > 0.001F;
         if (pulsing) {
             GlStateManager.pushMatrix();
-            float cx = chipLeft + chipWidth / 2.0F;
-            float cy = chipTop + chipHeight / 2.0F;
-            GlStateManager.translate(cx, cy, 0.0D);
-            GlStateManager.scale(pagePulse, pagePulse, 1.0D);
-            GlStateManager.translate(-cx, -cy, 0.0D);
         }
+        try {
+            if (pulsing) {
+                float cx = chipLeft + chipWidth / 2.0F;
+                float cy = chipTop + chipHeight / 2.0F;
+                GlStateManager.translate(cx, cy, 0.0D);
+                GlStateManager.scale(pagePulse, pagePulse, 1.0D);
+                GlStateManager.translate(-cx, -cy, 0.0D);
+            }
 
-        drawRoundedFill(chipLeft - 1, chipTop - 1, chipWidth + 2, chipHeight + 2,
-                radius + 1, border, border);
-        drawRoundedFill(chipLeft, chipTop, chipWidth, chipHeight, radius, bg, bg);
+            drawRoundedFill(chipLeft - 1, chipTop - 1, chipWidth + 2, chipHeight + 2,
+                    radius + 1, border, border);
+            drawRoundedFill(chipLeft, chipTop, chipWidth, chipHeight, radius, bg, bg);
 
-        int textY = chipTop + (chipHeight - font.FONT_HEIGHT) / 2 + 1;
-        int x = chipLeft + padX;
-        int curColor = TooltipColors.mix(colors.accent, 0xFFFFFFFF, 0.55F);
-        font.drawStringWithShadow(cur, x, textY, curColor);
-        x += font.getStringWidth(cur);
-        font.drawStringWithShadow(sep, x, textY, 0x55FFFFFF);
-        x += font.getStringWidth(sep);
-        font.drawStringWithShadow(tot, x, textY, 0x99FFFFFF);
-
-        if (pulsing) {
-            GlStateManager.popMatrix();
+            int textY = chipTop + (chipHeight - font.FONT_HEIGHT) / 2 + 1;
+            int x = chipLeft + padX;
+            int curColor = TooltipColors.mix(colors.accent, 0xFFFFFFFF, 0.55F);
+            font.drawStringWithShadow(cur, x, textY, curColor);
+            x += font.getStringWidth(cur);
+            font.drawStringWithShadow(sep, x, textY, 0x55FFFFFF);
+            x += font.getStringWidth(sep);
+            font.drawStringWithShadow(tot, x, textY, 0x99FFFFFF);
+        } finally {
+            if (pulsing) {
+                GlStateManager.popMatrix();
+            }
         }
     }
 
@@ -560,22 +564,26 @@ public class TooltipRenderer {
         boolean pulsing = Math.abs(pagePulse - 1.0F) > 0.001F;
         if (pulsing) {
             GlStateManager.pushMatrix();
-            float cx = x0 + width / 2.0F;
-            float cy = y0 + size / 2.0F;
-            GlStateManager.translate(cx, cy, 0.0D);
-            GlStateManager.scale(pagePulse, pagePulse, 1.0D);
-            GlStateManager.translate(-cx, -cy, 0.0D);
         }
+        try {
+            if (pulsing) {
+                float cx = x0 + width / 2.0F;
+                float cy = y0 + size / 2.0F;
+                GlStateManager.translate(cx, cy, 0.0D);
+                GlStateManager.scale(pagePulse, pagePulse, 1.0D);
+                GlStateManager.translate(-cx, -cy, 0.0D);
+            }
 
-        int active = TooltipColors.withAlpha(colors.accent, 0xE6);
-        for (int i = 0; i < total; i++) {
-            int x = x0 + i * (size + gap);
-            int color = i == current ? active : 0x40FFFFFF;
-            Gui.drawRect(x, y0, x + size, y0 + size, color);
-        }
-
-        if (pulsing) {
-            GlStateManager.popMatrix();
+            int active = TooltipColors.withAlpha(colors.accent, 0xE6);
+            for (int i = 0; i < total; i++) {
+                int x = x0 + i * (size + gap);
+                int color = i == current ? active : 0x40FFFFFF;
+                Gui.drawRect(x, y0, x + size, y0 + size, color);
+            }
+        } finally {
+            if (pulsing) {
+                GlStateManager.popMatrix();
+            }
         }
     }
 
@@ -593,28 +601,28 @@ public class TooltipRenderer {
         if (colors != null) drawIconFrame(colors, x, y);
 
         GlStateManager.pushMatrix();
+        try {
+            if (scale != 1.0f) {
+                float centerX = x + TooltipConstants.ICON_SIZE / 2.0f;
+                float centerY = y + TooltipConstants.ICON_SIZE / 2.0f;
+                GlStateManager.translate(centerX, centerY, 0.0);
+                GlStateManager.scale(scale, scale, 1.0);
+                GlStateManager.translate(-centerX, -centerY, 0.0);
+            }
 
-        if (scale != 1.0f) {
-            float centerX = x + TooltipConstants.ICON_SIZE / 2.0f;
-            float centerY = y + TooltipConstants.ICON_SIZE / 2.0f;
-            GlStateManager.translate(centerX, centerY, 0.0);
-            GlStateManager.scale(scale, scale, 1.0);
-            GlStateManager.translate(-centerX, -centerY, 0.0);
+            GlStateManager.enableDepth();
+            GlStateManager.enableCull();
+            RenderHelper.enableGUIStandardItemLighting();
+
+            Minecraft.getMinecraft().getRenderItem().renderItemAndEffectIntoGUI(stack, x, y);
+            Minecraft.getMinecraft().getRenderItem().renderItemOverlayIntoGUI(
+                    Minecraft.getMinecraft().fontRenderer, stack, x, y, null
+            );
+        } finally {
+            RenderHelper.disableStandardItemLighting();
+            GlStateManager.disableCull();
+            GlStateManager.popMatrix();
         }
-
-        GlStateManager.enableDepth();
-        GlStateManager.enableCull();
-        RenderHelper.enableGUIStandardItemLighting();
-
-        Minecraft.getMinecraft().getRenderItem().renderItemAndEffectIntoGUI(stack, x, y);
-        Minecraft.getMinecraft().getRenderItem().renderItemOverlayIntoGUI(
-                Minecraft.getMinecraft().fontRenderer, stack, x, y, null
-        );
-
-        RenderHelper.disableStandardItemLighting();
-        GlStateManager.disableCull();
-
-        GlStateManager.popMatrix();
     }
 
     /**

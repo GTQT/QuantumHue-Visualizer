@@ -280,11 +280,14 @@ public class AdvancedTooltipHandler {
             tooltipRenderer.drawItemIcon(stack, layout.iconX, layout.iconY, colors, itemIconAnimation.getScale());
             if (flipOffset != 0.0F) {
                 GlStateManager.pushMatrix();
-                GlStateManager.translate(0.0F, flipOffset, 0.0D);
-            }
-            tooltipRenderer.drawTooltipText(content, layout, font, colors);
-            if (flipOffset != 0.0F) {
-                GlStateManager.popMatrix();
+                try {
+                    GlStateManager.translate(0.0F, flipOffset, 0.0D);
+                    tooltipRenderer.drawTooltipText(content, layout, font, colors);
+                } finally {
+                    GlStateManager.popMatrix();
+                }
+            } else {
+                tooltipRenderer.drawTooltipText(content, layout, font, colors);
             }
 
             if (scissorEnabled) {
@@ -370,12 +373,14 @@ public class AdvancedTooltipHandler {
     }
 
     private void postTooltipText(RenderTooltipEvent.Pre event, TooltipLayout layout) {
-        MinecraftForge.EVENT_BUS.post(new RenderTooltipEvent.PostText(
+        RenderTooltipEvent.PostText postEvent = new RenderTooltipEvent.PostText(
                 event.getStack(), event.getLines(),
                 layout.x + TooltipConstants.TEXT_PADDING,
                 layout.y + TooltipConstants.TEXT_PADDING,
                 event.getFontRenderer(),
                 Math.max(0, layout.width - TooltipConstants.TEXT_PADDING * 2),
-                Math.max(0, layout.height - TooltipConstants.TEXT_PADDING * 2)));
+                Math.max(0, layout.height - TooltipConstants.TEXT_PADDING * 2));
+        // Guard the exact PostText instance so ScalingGUIs skips its unmatched popMatrix().
+        TooltipEventDispatchGuard.dispatch(postEvent, () -> MinecraftForge.EVENT_BUS.post(postEvent));
     }
 }
