@@ -784,6 +784,8 @@ public class QuantumHueConfig {
 
     public static class CreateWorld {
 
+        public String[] preferredWorldTypes = { "ffd_cac", "rtgc", "BIOMESOP", "default" };
+
         @Config.Name("Modern White Tab Text")
         @Config.Comment({
                 "顶部标签页文字使用白色",

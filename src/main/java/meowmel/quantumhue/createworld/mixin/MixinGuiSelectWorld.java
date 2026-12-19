@@ -1,10 +1,11 @@
 package meowmel.quantumhue.createworld.mixin;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.AnvilConverterException;
 import net.minecraft.client.gui.GuiCreateWorld;
+import net.minecraft.client.gui.GuiErrorScreen;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiWorldSelection;
-import net.minecraft.world.storage.ISaveFormat;
+import net.minecraft.client.resources.I18n;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.io.UncheckedIOException;
 import java.util.List;
 
 /**
@@ -32,29 +34,25 @@ public abstract class MixinGuiSelectWorld extends GuiScreen {
     @Inject(method = "initGui", at = @At("HEAD"), cancellable = true)
     private void onInitGuiHead(CallbackInfo ci) {
         modernWorldCreatingUI$logger.info("Initializing GuiSelectWorld");
-        if (this.modernWorldCreatingUI$hasNoSaves()) {
+        if (this.modernWorldCreatingUI$hasNoSaves(ci)) {
             modernWorldCreatingUI$logger.info("No saves detected, redirecting to Create World screen");
-            Minecraft mc = Minecraft.getMinecraft();
-            mc.displayGuiScreen(new GuiCreateWorld(this.prevScreen));
+            this.mc.displayGuiScreen(new GuiCreateWorld(this.prevScreen));
             ci.cancel();
         }
     }
 
     @Unique
-    private boolean modernWorldCreatingUI$hasNoSaves() {
+    private boolean modernWorldCreatingUI$hasNoSaves(CallbackInfo ci) {
         try {
-            Minecraft mc = Minecraft.getMinecraft();
-            ISaveFormat saveFormat = mc.getSaveLoader();
-            List<?> saveList = saveFormat.getSaveList();
-            if (saveList == null) {
-                modernWorldCreatingUI$logger.warn("Could not get save list");
-                return true;
-            }
-            modernWorldCreatingUI$logger.info("Found {} save entries", saveList.size());
-            return saveList.isEmpty();
-        } catch (Exception e) {
-            modernWorldCreatingUI$logger.error("Error checking for saves: ", e);
-            return true;
+            List<?> saveList = this.mc.getSaveLoader().getSaveList();
+            if (saveList != null) return saveList.isEmpty();
+            modernWorldCreatingUI$logger.warn("Could not get save list");
+        } catch (AnvilConverterException | UncheckedIOException | SecurityException | NullPointerException e) {
+            modernWorldCreatingUI$logger.error("Could not read the save list", e);
         }
+        ci.cancel();
+        this.mc.displayGuiScreen(new GuiErrorScreen(I18n.format("selectWorld.unable_to_load"),
+                I18n.format("selectWorld.load_folder_access")));
+        return false;
     }
 }

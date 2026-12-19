@@ -20,8 +20,12 @@ import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.WorldType;
+import net.minecraft.world.storage.WorldInfo;
+import net.minecraftforge.client.event.GuiScreenEvent.ActionPerformedEvent;
+import net.minecraftforge.common.MinecraftForge;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
@@ -106,9 +110,20 @@ public abstract class MixinModernCreateWorld extends GuiScreen {
 
     // ===== 初始化 / init =====
 
+    @Unique
+    private boolean modernWorldCreatingUI$recreating;
+
+    @Inject(method = "recreateFromExistingWorld", at = @At("HEAD"))
+    private void modernWorldCreatingUI$onRecreate(WorldInfo original, CallbackInfo ci) {
+        this.modernWorldCreatingUI$recreating = true;
+    }
+
     @Inject(method = "initGui", at = @At("HEAD"))
     private void onInitGuiHead(CallbackInfo ci) {
         this.modernWorldCreatingUI$ensureFieldsNotNull();
+        if (this.modernWorldCreatingUI$tabManager == null && !this.modernWorldCreatingUI$recreating) {
+            TabManager.initializeWorldType((GuiCreateWorld) (Object) this);
+        }
         this.modernWorldCreatingUI$isInitialized = false;
     }
 
@@ -154,8 +169,9 @@ public abstract class MixinModernCreateWorld extends GuiScreen {
 
     @Unique
     private void modernWorldCreatingUI$ensureFieldsNotNull() {
-        this.worldName = I18n.format("selectWorld.newWorld");
-        modernWorldCreatingUI$logger.info("Set default world name: {}", this.worldName);
+        if (this.worldName == null) {
+            this.worldName = I18n.format("selectWorld.newWorld");
+        }
         if (this.worldSeed == null) {
             this.worldSeed = "";
         }
@@ -180,6 +196,7 @@ public abstract class MixinModernCreateWorld extends GuiScreen {
             createButton.width = 150;
             createButton.height = 20;
             createButton.visible = true;
+            createButton.enabled = !this.modernWorldCreatingUI$tabManager.getWorldNameForCreation().isEmpty();
         }
         if (cancelButton != null) {
             cancelButton.x = this.width / 2 + 5;
@@ -310,12 +327,17 @@ public abstract class MixinModernCreateWorld extends GuiScreen {
         if (!this.modernWorldCreatingUI$isInitialized || button == null) {
             return;
         }
+        if (button.id == 1) {
+            this.modernWorldCreatingUI$tabManager.clearWorldPreset();
+            return;
+        }
         if (button.id == 0) {
-            if (this.modernWorldCreatingUI$tabManager != null) {
+            if (button.enabled && this.modernWorldCreatingUI$tabManager != null) {
+                this.modernWorldCreatingUI$tabManager.confirmWorldPreset();
                 DifficultyApplier.setDifficultyLocked(this.modernWorldCreatingUI$tabManager.isDifficultyLocked());
                 // 修复：原版创建时读取的是 GuiTextField 文本，必须把 UI 值同步回去并重算目录名
                 // fix: vanilla reads the GuiTextFields on create; sync UI values back
-                this.worldNameField.setText(this.modernWorldCreatingUI$tabManager.getWorldName());
+                this.worldNameField.setText(this.modernWorldCreatingUI$tabManager.getWorldNameForCreation());
                 this.worldSeedField.setText(this.modernWorldCreatingUI$tabManager.getSeed());
                 this.invokeCalcSaveDirName();
             }
@@ -370,11 +392,31 @@ public abstract class MixinModernCreateWorld extends GuiScreen {
     // ===== 键盘输入 / keyboard =====
 
     @Inject(method = "keyTyped", at = @At("HEAD"), cancellable = true)
-    private void modernWorldCreatingUI$onKeyTyped(char typedChar, int keyCode, CallbackInfo ci) {
+    private void modernWorldCreatingUI$onKeyTyped(char typedChar, int keyCode, CallbackInfo ci) throws IOException {
         if (!this.modernWorldCreatingUI$isInitialized) {
             return;
         }
         // Ctrl+Tab 循环切换 / Ctrl+Tab cycles tabs
+        if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+            GuiButton create = this.modernWorldCreatingUI$getButtonById(0);
+            if (create != null && create.enabled) {
+                ActionPerformedEvent.Pre event = new ActionPerformedEvent.Pre(this, create, this.buttonList);
+                if (!MinecraftForge.EVENT_BUS.post(event)) {
+                    this.actionPerformed(event.getButton());
+                    if (this.mc.currentScreen == this) {
+                        MinecraftForge.EVENT_BUS.post(new ActionPerformedEvent.Post(this, event.getButton(), this.buttonList));
+                    }
+                }
+            }
+            ci.cancel();
+            return;
+        }
+        if (keyCode == Keyboard.KEY_ESCAPE) {
+            this.modernWorldCreatingUI$tabManager.clearWorldPreset();
+            this.mc.displayGuiScreen(this.parentScreen);
+            ci.cancel();
+            return;
+        }
         if (isCtrlKeyDown() && keyCode == 15) {
             if (this.modernWorldCreatingUI$tabManager != null) {
                 Map<Integer, Tab> availableTabs = this.modernWorldCreatingUI$tabManager.getAllTabs();
@@ -413,12 +455,7 @@ public abstract class MixinModernCreateWorld extends GuiScreen {
         // 世界名为空时禁用创建按钮 / disable create when the name is blank
         GuiButton createButton = this.modernWorldCreatingUI$getButtonById(0);
         if (createButton != null) {
-            createButton.enabled = this.modernWorldCreatingUI$tabManager != null
-                    && !this.modernWorldCreatingUI$tabManager.getWorldName().trim().isEmpty();
-        }
-        // ESC 返回父界面（原版 keyTyped 即将被取消）/ handle ESC ourselves
-        if (keyCode == 1) {
-            this.mc.displayGuiScreen(this.parentScreen);
+            createButton.enabled = !this.modernWorldCreatingUI$tabManager.getWorldNameForCreation().isEmpty();
         }
         ci.cancel();
     }

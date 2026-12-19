@@ -5,8 +5,10 @@ import meowmel.quantumhue.createworld.mixin.IGuiCreateWorldAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiCreateWorld;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.WorldType;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -29,6 +31,7 @@ public class TabManager {
     private final List<GuiButton> buttonList;
     private final GuiCreateWorld parent;
     private final IGuiCreateWorldAccess access;
+    private final WorldPresets preset;
     private int currentTabId = 100;
     private Tab currentTab;
     private EnumDifficulty difficulty = EnumDifficulty.NORMAL;
@@ -36,6 +39,7 @@ public class TabManager {
 
     public TabManager(GuiCreateWorld parent, List<GuiButton> buttonList, int width, int height) {
         this.parent = parent;
+        this.preset = WorldPresets.forScreen(parent);
         this.buttonList = buttonList;
         this.access = (IGuiCreateWorldAccess) parent;
         EnumDifficulty d = Minecraft.getMinecraft().gameSettings.difficulty;
@@ -159,7 +163,12 @@ public class TabManager {
         return this.access.createWorldUI$getSeed();
     }
 
+    public boolean isSeedLocked() {
+        return preset.seedLocked;
+    }
+
     public void setSeed(String seed) {
+        if (preset.seedLocked) return;
         this.access.createWorldUI$setSeed(seed);
         LOGGER.debug("Seed set to: {}", seed);
     }
@@ -168,9 +177,70 @@ public class TabManager {
         return this.access.createWorldUI$getWorldTypeIndex();
     }
 
+    public static void initializeWorldType(GuiCreateWorld screen) {
+        if (screen.getClass() != GuiCreateWorld.class) return;
+        IGuiCreateWorldAccess access = (IGuiCreateWorldAccess) screen;
+        int index = worldTypeOrder(false).initial(access.createWorldUI$getWorldTypeIndex());
+        access.createWorldUI$setWorldTypeIndex(index);
+        if (screen.chunkProviderSettingsJson == null || screen.chunkProviderSettingsJson.trim().isEmpty()) {
+            screen.chunkProviderSettingsJson = settingsFor(WorldType.WORLD_TYPES[index]);
+        }
+    }
+
+    private static WorldTypeOrder worldTypeOrder(boolean includeDebug) {
+        WorldType[] types = WorldType.WORLD_TYPES;
+        String[] names = new String[types.length];
+        for (int i = 0; i < types.length; i++) {
+            WorldType type = types[i];
+            if (type == null || !type.canBeCreated()) continue;
+            if (type == WorldType.DEBUG_ALL_BLOCK_STATES && !includeDebug) continue;
+            names[i] = type.getName();
+        }
+        return new WorldTypeOrder(names, QuantumHueConfig.createWorld.preferredWorldTypes);
+    }
+
+    private static String settingsFor(WorldType type) {
+        String name = type.getName();
+        return WorldTypeOrder.generatorSettings(name, WorldPresets.customization(name));
+    }
+
+    public void cycleWorldType(int direction) {
+        if (preset.typeLocked) return;
+        int current = getWorldTypeIndex();
+        boolean debug = WorldType.WORLD_TYPES[current] == WorldType.DEBUG_ALL_BLOCK_STATES;
+        setWorldTypeIndex(worldTypeOrder(debug || GuiScreen.isShiftKeyDown()).next(current, direction));
+    }
+
     public void setWorldTypeIndex(int index) {
+        if (preset.typeLocked || index == getWorldTypeIndex() || index < 0 || index >= WorldType.WORLD_TYPES.length) {
+            return;
+        }
+        WorldType type = WorldType.WORLD_TYPES[index];
+        if (type == null || !type.canBeCreated()) return;
+        this.parent.chunkProviderSettingsJson = settingsFor(type);
         this.access.createWorldUI$setWorldTypeIndex(index);
-        LOGGER.debug("World type index set to: {}", index);
+    }
+
+    public boolean isWorldTypeLocked() {
+        return preset.typeLocked;
+    }
+
+    public boolean areStructuresLocked() {
+        return preset.structuresLocked;
+    }
+
+    public boolean isBonusChestLocked() {
+        return preset.bonusLocked;
+    }
+
+    public void confirmWorldPreset() {
+        if (parent.getClass() == GuiCreateWorld.class) {
+            WorldPresets.select(WorldType.WORLD_TYPES[getWorldTypeIndex()].getName());
+        }
+    }
+
+    public void clearWorldPreset() {
+        WorldPresets.select(null);
     }
 
     public boolean getGenerateStructures() {
@@ -178,6 +248,7 @@ public class TabManager {
     }
 
     public void setGenerateStructures(boolean value) {
+        if (preset.structuresLocked) return;
         this.access.createWorldUI$setGenerateStructures(value);
         LOGGER.debug("Generate structures set to: {}", value);
     }
@@ -187,6 +258,7 @@ public class TabManager {
     }
 
     public void setBonusChest(boolean value) {
+        if (preset.bonusLocked) return;
         this.access.createWorldUI$setBonusChest(value);
         LOGGER.debug("Bonus chest set to: {}", value);
     }
