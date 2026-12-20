@@ -78,7 +78,7 @@ dependencies {
     api rfg.deobf("curse.maven:ctm-267602:2915363") // CTM 1.0.2.31
 
     //test
-    implementation rfg.deobf('curse.maven:jei-238222:5846804')
+    implementation rfg.deobf('curse.maven:had-enough-items-557549:8405357')
     implementation rfg.deobf('curse.maven:smoothfont-285742:3944565')
 
     compileOnly rfg.deobf('curse.maven:mekanism-ce-unofficial-840735:7481450')
