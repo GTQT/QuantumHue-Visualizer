@@ -43,9 +43,11 @@ public class WorldTab extends AbstractScreenTab {
             }
         };
         this.seedField.setText(this.getSeed());
+        this.seedField.setEnabled(!tabManager.isSeedLocked());
 
         this.worldTypeButton = new GuiCyclableButton(5, width / 2 - 154, height / 8 + 10, 150, 20,
-                this::getWorldTypeText, direction -> this.cycleWorldType());
+                this::getWorldTypeText, tabManager::cycleWorldType);
+        this.worldTypeButton.enabled = !tabManager.isWorldTypeLocked();
         this.addButton(this.worldTypeButton);
 
         this.customizeButton = new GuiButton(8, width / 2 + 4, height / 8 + 10, 150, 20,
@@ -54,10 +56,12 @@ public class WorldTab extends AbstractScreenTab {
 
         this.generateStructuresButton = new GuiButton(4, width / 2 + 110, height / 2 + 15, 44, 20,
                 this.getGenerateStructuresText());
+        this.generateStructuresButton.enabled = !tabManager.areStructuresLocked();
         this.addButton(this.generateStructuresButton);
 
         this.bonusChestButton = new GuiButton(7, width / 2 + 110, height / 2 - 15, 44, 20, this.getBonusChestText());
         this.addButton(this.bonusChestButton);
+        this.updateButtonStates();
 
         this.setVisible(false);
     }
@@ -80,17 +84,22 @@ public class WorldTab extends AbstractScreenTab {
         if (this.worldTypeButton != null) {
             this.worldTypeButton.updateText();
         }
-        this.customizeButton.enabled = WorldType.WORLD_TYPES != null
-                && this.getWorldTypeIndex() < WorldType.WORLD_TYPES.length
-                && WorldType.WORLD_TYPES[this.getWorldTypeIndex()] != null
-                && WorldType.WORLD_TYPES[this.getWorldTypeIndex()].isCustomizable();
+        this.updateButtonStates();
         this.generateStructuresButton.displayString = this.getGenerateStructuresText();
         this.bonusChestButton.displayString = this.getBonusChestText();
-        this.bonusChestButton.enabled = !this.getHardcore();
+    }
+
+    private void updateButtonStates() {
+        int index = this.getWorldTypeIndex();
+        this.customizeButton.enabled = !this.tabManager.isWorldTypeLocked() && index >= 0
+                && index < WorldType.WORLD_TYPES.length && WorldType.WORLD_TYPES[index] != null
+                && WorldType.WORLD_TYPES[index].isCustomizable();
+        this.bonusChestButton.enabled = !this.getHardcore() && !this.tabManager.isBonusChestLocked();
     }
 
     @Override
     public void actionPerformed(GuiButton button) {
+        if (!button.enabled) return;
         switch (button.id) {
             case 4:
                 this.tabManager.setGenerateStructures(!this.getGenerateStructures());
@@ -102,11 +111,7 @@ public class WorldTab extends AbstractScreenTab {
                 this.tabManager.setBonusChest(!this.getBonusChest());
                 break;
             case 8:
-                if (WorldType.WORLD_TYPES == null
-                        || this.getWorldTypeIndex() >= WorldType.WORLD_TYPES.length
-                        || WorldType.WORLD_TYPES[this.getWorldTypeIndex()] == null) {
-                    break;
-                }
+                if (!this.customizeButton.enabled) break;
                 WorldType.WORLD_TYPES[this.getWorldTypeIndex()].onCustomizeButton(this.mc, this.tabManager.getParent());
                 break;
             default:
@@ -131,24 +136,6 @@ public class WorldTab extends AbstractScreenTab {
         boolean hardcore = this.getHardcore();
         boolean isOn = bonusChest && !hardcore;
         return isOn ? I18n.format("options.on") : I18n.format("options.off");
-    }
-
-    private void cycleWorldType() {
-        if (WorldType.WORLD_TYPES == null) {
-            return;
-        }
-        int currentIndex = this.getWorldTypeIndex();
-        int newIndex = currentIndex;
-        // 跳过 null 槽位 / skip null slots
-        while (WorldType.WORLD_TYPES[newIndex = (newIndex + 1) % WorldType.WORLD_TYPES.length] == null
-                && newIndex != currentIndex) {
-        }
-        if (WorldType.WORLD_TYPES[newIndex] != null) {
-            this.tabManager.setWorldTypeIndex(newIndex);
-            if (this.worldTypeButton != null) {
-                this.worldTypeButton.updateText();
-            }
-        }
     }
 
     @Override
