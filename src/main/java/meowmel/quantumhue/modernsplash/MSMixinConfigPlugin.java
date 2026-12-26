@@ -1,6 +1,7 @@
 package meowmel.quantumhue.modernsplash;
 
-import meowmel.quantumhue.QuantumHue;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -11,17 +12,20 @@ import java.util.Set;
 
 public class MSMixinConfigPlugin implements IMixinConfigPlugin {
 
+    private static final Logger LOGGER = LogManager.getLogger("ModernSplash");
+    private static final String FONT_RENDERER_HOOK = "meowmel.quantumhue.modernsplash.mixin.FontRendererHookMixin";
     private static final boolean SMOOTH_FONT_PRESENT;
+    static final boolean BUILTIN_SPLASH_ENABLED;
 
     static {
-        boolean found = false;
-        try {
-            Class.forName("bre.smoothfont.mod_SmoothFont");
-            found = true;
-        } catch (Throwable ignored) {}
-        SMOOTH_FONT_PRESENT = found;
-        QuantumHue.LOGGER.info("[ModernSplash] SmoothFont detected: {}", SMOOTH_FONT_PRESENT);
+        ClassLoader loader = MSMixinConfigPlugin.class.getClassLoader();
+        boolean externalSplash = loader.getResource("splash.mixins.json") != null
+                && loader.getResource("gkappa/modernsplash/MSMixinConfigPlugin.class") != null;
+        BUILTIN_SPLASH_ENABLED = !externalSplash;
+        SMOOTH_FONT_PRESENT = loader.getResource("bre/smoothfont/mod_SmoothFont.class") != null;
+        LOGGER.info("Built-in splash enabled: {}, SmoothFont detected: {}", BUILTIN_SPLASH_ENABLED, SMOOTH_FONT_PRESENT);
     }
+
     @Override
     public void onLoad(String s) {
 
@@ -33,11 +37,8 @@ public class MSMixinConfigPlugin implements IMixinConfigPlugin {
     }
 
     @Override
-    public boolean shouldApplyMixin(String s, String s1) {
-        if (s1.equals("meowmel.quantumhue.modernsplash.mixin.FontRendererHookMixin")) {
-            return SMOOTH_FONT_PRESENT;
-        }
-        return true;
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        return BUILTIN_SPLASH_ENABLED && (SMOOTH_FONT_PRESENT || !FONT_RENDERER_HOOK.equals(mixinClassName));
     }
 
     @Override

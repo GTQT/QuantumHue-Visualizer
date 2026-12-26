@@ -40,12 +40,14 @@ public class TimeHistory {
         int count = 0;
         for (int i = 0; i < HISTORY_SIZE; i++) {
             long temp = getLong(String.valueOf(i));
-            if (temp > 0) count++;
             queue.add(temp);
-            sum += temp;
+            if (temp > 0) {
+                sum += temp;
+                count++;
+            }
         }
 
-        return sum == 0 ? 0 : sum / count;
+        return count == 0 ? 0 : sum / count;
     }
 
     public static void saveHistory(long time) {
