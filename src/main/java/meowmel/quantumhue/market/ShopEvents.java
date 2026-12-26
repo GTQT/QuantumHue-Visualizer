@@ -6,6 +6,7 @@ import meowmel.quantumhue.network.PacketHandler;
 import meowmel.quantumhue.network.packet.OpenPagePacket;
 import meowmel.quantumhue.notice.VersionState;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
@@ -150,17 +151,13 @@ public class ShopEvents {
             QuantumHue.LOGGER.debug("[Notice] 取不到整合包版本（注册的版本配置为空），跳过登录版本提示");
             return;
         }
-        VersionState.whenSettled(() -> {
-            if (player.connection == null) {
-                return;
-            }
-            player.getServerWorld().addScheduledTask(() -> {
-                if (player.connection == null) {
-                    return;
-                }
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        VersionState.whenSettled(() -> server.addScheduledTask(() -> {
+            if (player.connection != null && server.getPlayerList().getPlayerByUUID(player.getUniqueID()) == player) {
                 player.sendMessage(versionComponent());
-            });
-        });
+            }
+        }));
     }
 
     private ITextComponent versionComponent() {

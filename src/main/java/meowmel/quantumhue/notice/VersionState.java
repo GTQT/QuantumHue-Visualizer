@@ -1,5 +1,7 @@
 package meowmel.quantumhue.notice;
 
+import meowmel.quantumhue.config.PageBootstrap;
+
 /**
  * 远程版本状态。
  *
@@ -62,12 +64,9 @@ public final class VersionState {
         return !currentVersion().isEmpty();
     }
 
-    /**
-     * 兼容旧调用：没有异步过程了，直接执行回调。
-     */
     public static void whenSettled(Runnable listener) {
         if (listener != null) {
-            listener.run();
+            PageBootstrap.whenVersionSettled(listener);
         }
     }
 
