@@ -22,6 +22,8 @@ public class ModernSplashEvents {
     boolean hasBeenMainMenu = false;
 
     public ModernSplashEvents() {
+        if (!MSMixinConfigPlugin.BUILTIN_SPLASH_ENABLED) return;
+
         trueFullscreen = Minecraft.getMinecraft().gameSettings.fullScreen;
         Minecraft.getMinecraft().gameSettings.fullScreen = false;
     }
@@ -35,6 +37,8 @@ public class ModernSplashEvents {
                 && GtqtMenuChrome.enabled()) {
             event.setGui(new GtqtMainMenu());
         }
+
+        if (!MSMixinConfigPlugin.BUILTIN_SPLASH_ENABLED) return;
 
         if (!triggered && CustomSplash.enableTimer && event.getGui() instanceof GuiMainMenu) {
             triggered = true;
@@ -55,7 +59,9 @@ public class ModernSplashEvents {
     }
 
     @SubscribeEvent
-    public void onGuiDraw(GuiScreenEvent.DrawScreenEvent event){
+    public void onGuiDraw(GuiScreenEvent.DrawScreenEvent event) {
+        if (!MSMixinConfigPlugin.BUILTIN_SPLASH_ENABLED) return;
+
         if(!hasBeenMainMenu && CustomSplash.enableTimer && event.getGui() instanceof GuiMainMenu mainMenu){
             hasBeenMainMenu = true;
 

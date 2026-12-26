@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,6 +29,22 @@ class TimeHistoryTest {
         assertTrue(historyFile.isFile());
         TimeHistory.resetForTest();
         assertEquals(42000L, TimeHistory.getEstimateTime(historyFile));
+    }
+
+    @Test
+    void negativeAndZeroSamplesHaveNoEstimate(@TempDir Path tempDir) throws IOException {
+        Path history = tempDir.resolve("time.history");
+        Files.write(history, "0=-5\n1=0\n2=-10\n".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(0L, TimeHistory.getEstimateTime(history.toFile()));
+    }
+
+    @Test
+    void onlyPositiveSamplesContributeToAverage(@TempDir Path tempDir) throws IOException {
+        Path history = tempDir.resolve("time.history");
+        Files.write(history, "0=-40\n1=10\n2=0\n3=30\n4=-2\n".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(20L, TimeHistory.getEstimateTime(history.toFile()));
     }
 
     @Test
