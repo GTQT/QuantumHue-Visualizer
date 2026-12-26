@@ -208,20 +208,33 @@ public abstract class PageScreen extends GuiScreen {
     }
 
     protected void drawHeader() {
+        drawHeader(false, PageTheme.TEXT);
+    }
+
+    protected void drawHeader(boolean badge, int statusColor) {
         int textY = winY + (PageTheme.HEADER_H - fontRenderer.FONT_HEIGHT) / 2 - 1;
         drawRect(winX + PageTheme.PAD, textY, winX + PageTheme.PAD + 3,
                 textY + fontRenderer.FONT_HEIGHT, PageTheme.ACCENT);
-        String brand = "泛宇宙格雷科技有限公司 | §f" + pageTitle();
-        fontRenderer.drawString(brand, winX + PageTheme.PAD + 7, textY, PageTheme.TITLE, true);
-
+        int left = winX + PageTheme.PAD + 7;
+        int right = (musicToggleVisible() ? musicX : settingsX) - 10;
+        String title = pageTitle();
+        String brand = "泛宇宙格雷科技有限公司 | §f" + title;
         String status = pageStatus();
-        if (status != null && !status.isEmpty()) {
-            // 设置键（以及商店页它左边的音乐键）也在右边：状态文字再往左让一格，否则会压在键上
-            int statusAnchor = musicToggleVisible() ? musicX : settingsX;
-            int statusX = statusAnchor - 10 - fontRenderer.getStringWidth(status);
-            // 窄窗口下标题和状态会撞在一起：状态宁可让位，也不覆盖标题
-            if (statusX > winX + PageTheme.PAD + 7 + fontRenderer.getStringWidth(brand) + 6) {
-                fontRenderer.drawString(status, statusX, textY, PageTheme.TEXT, false);
+        if (status == null) status = "";
+        if (badge) {
+            // Keep both the extension title and its status visible at small GUI scales.
+            status = fontRenderer.trimStringToWidth(status, (right - left) / 2);
+            int available = right - left - (status.isEmpty() ? 0 : fontRenderer.getStringWidth(status) + 16);
+            if (fontRenderer.getStringWidth(brand) > available) {
+                brand = fontRenderer.trimStringToWidth(title, available);
+            }
+        }
+        fontRenderer.drawString(brand, left, textY, PageTheme.TITLE, true);
+        if (!status.isEmpty()) {
+            int statusX = right - fontRenderer.getStringWidth(status);
+            if (statusX > left + fontRenderer.getStringWidth(brand) + 6) {
+                if (badge) QhUi.chip(statusX - 5, textY - 4, right - statusX + 10, fontRenderer.FONT_HEIGHT + 8);
+                fontRenderer.drawString(status, statusX, textY, statusColor, false);
             }
         }
         drawRect(winX + PageTheme.PAD, winY + PageTheme.HEADER_H,
