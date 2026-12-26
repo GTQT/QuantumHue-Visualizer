@@ -846,7 +846,7 @@ public final class PageConfigs {
         return result;
     }
 
-    private static List<ShopConfig.Item> normalizeItems(List<ShopConfig.Item> items) {
+    static List<ShopConfig.Item> normalizeItems(List<ShopConfig.Item> items) {
         List<ShopConfig.Item> result = new ArrayList<>();
         if (items == null) {
             return result;
