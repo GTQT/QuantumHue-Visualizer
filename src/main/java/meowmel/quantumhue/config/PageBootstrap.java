@@ -2,14 +2,30 @@ package meowmel.quantumhue.config;
 
 import com.google.gson.Gson;
 import meowmel.quantumhue.QuantumHueConfig;
-import meowmel.quantumhue.notice.*;
+import meowmel.quantumhue.notice.Announcement;
+import meowmel.quantumhue.notice.CommunityStore;
+import meowmel.quantumhue.notice.NoticeText;
+import meowmel.quantumhue.notice.PackVersion;
+import meowmel.quantumhue.notice.RemoteIndex;
+import meowmel.quantumhue.notice.RemoteTextFetcher;
+import meowmel.quantumhue.notice.UpdateFeed;
+import meowmel.quantumhue.notice.UpdateFeedStore;
+import meowmel.quantumhue.notice.VersionAnnouncement;
+import meowmel.quantumhue.notice.VersionUtil;
 import meowmel.quantumhue.notice.client.AnnouncementStore;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.net.MalformedURLException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -45,7 +61,7 @@ public final class PageBootstrap {
         return thread;
     });
 
-    private static final AtomicBoolean STARTED = new AtomicBoolean();
+    private static final InitialVersionCheck INITIAL_CHECK = new InitialVersionCheck();
     private static final AtomicBoolean RUNNING = new AtomicBoolean();
     private static final AtomicBoolean PENDING = new AtomicBoolean();
     private static volatile int revision;
@@ -57,10 +73,35 @@ public final class PageBootstrap {
      * 游戏加载时调用一次；重复调用不会重复启动。
      */
     public static void startAtLoad() {
-        if (!STARTED.compareAndSet(false, true)) {
+        if (!INITIAL_CHECK.start()) {
             return;
         }
         launch();
+    }
+
+    public static void whenVersionSettled(Runnable listener) {
+        INITIAL_CHECK.whenSettled(listener);
+    }
+
+    static final class InitialVersionCheck {
+        private final AtomicBoolean started = new AtomicBoolean();
+        private final CompletableFuture<Void> settled = new CompletableFuture<>();
+
+        boolean start() {
+            return started.compareAndSet(false, true);
+        }
+
+        void whenSettled(Runnable listener) {
+            if (!started.get() || settled.isDone()) {
+                listener.run();
+            } else {
+                settled.thenRun(listener);
+            }
+        }
+
+        void finish() {
+            if (started.get()) settled.complete(null);
+        }
     }
 
     /**
@@ -133,6 +174,7 @@ public final class PageBootstrap {
         } catch (Throwable failure) {
             LOGGER.warn("[Pages] 启动预取失败", failure);
         } finally {
+            INITIAL_CHECK.finish();
             RUNNING.set(false);
             revision++;
             if (PENDING.compareAndSet(true, false)) {
@@ -160,6 +202,7 @@ public final class PageBootstrap {
     private static boolean fetchUpdate(long deadline) {
         String indexUrl = trim(QuantumHueConfig.notice.versionIndexUrl);
         if (indexUrl.isEmpty()) {
+            INITIAL_CHECK.finish();
             return true;
         }
         List<RemoteIndex.Entry> entries = RemoteIndex.list(indexUrl, timeoutMs());
@@ -234,17 +277,10 @@ public final class PageBootstrap {
         }
 
         // 索引可能漏了当前版本，或刚更新还没进索引：直接按当前版本号补拉一次
-        boolean hasCurrent = false;
-        for (UpdateFeed.VersionLog log : logs) {
-            if (log.version.equals(local)) {
-                hasCurrent = true;
-                break;
-            }
-        }
-        if (!local.isEmpty() && !hasCurrent) {
+        String fallbackUrl = missingVersionUrl(indexUrl, local, logs);
+        if (!fallbackUrl.isEmpty()) {
             // 刚推送的索引/文件可能还有 CDN 延迟，稍等再直连一次当前版本
             sleep(600L);
-            String fallbackUrl = sibling(indexUrl, local + ".json");
             String raw = fetch(fallbackUrl, deadline);
             if (raw != null) {
                 try {
@@ -281,19 +317,25 @@ public final class PageBootstrap {
         feed.fetchedAt = System.currentTimeMillis();
         feed.logs = logs;
         UpdateFeedStore.set(feed);
+        INITIAL_CHECK.finish();
         LOGGER.info("[Pages] 版本索引 {}，本地 {}，候选 {}，日志 {}，最新 {}",
                 indexOk ? "正常" : "失败", local, candidates.size(), logs.size(), feed.latest);
         // 索引失败但直连当前版本成功时也算有可用数据，不必再等满 30 秒
         return complete || !logs.isEmpty();
     }
 
-    /**
-     * 索引地址同目录下的文件地址，例如 .../version/index.json + 1.9.0.json。
-     */
-    private static String sibling(String indexUrl, String fileName) {
+    static String missingVersionUrl(String indexUrl, String local, List<UpdateFeed.VersionLog> logs) {
+        if (local.isEmpty()) {
+            return "";
+        }
+        for (UpdateFeed.VersionLog log : logs) {
+            if (local.equals(log.version)) {
+                return "";
+            }
+        }
         try {
-            return new java.net.URL(new java.net.URL(indexUrl), fileName).toString();
-        } catch (Throwable invalid) {
+            return new URL(new URL(indexUrl), local + ".json").toString();
+        } catch (MalformedURLException invalid) {
             return "";
         }
     }

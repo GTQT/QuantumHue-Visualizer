@@ -28,7 +28,6 @@ import meowmel.quantumhue.menu.PauseMenuEvents;
 import meowmel.quantumhue.modernsplash.ModernSplashEvents;
 import meowmel.quantumhue.network.PacketHandler;
 import meowmel.quantumhue.notice.RemoteTextFetcher;
-import meowmel.quantumhue.notice.VersionState;
 import meowmel.quantumhue.stock.StockEvents;
 import meowmel.quantumhue.task.server.TaskEvents;
 import meowmel.quantumhue.tooltips.AdvancedTooltipHandler;
@@ -79,6 +78,7 @@ public class QuantumHue {
     @Mod.EventHandler
     public void onLoadComplete(FMLLoadCompleteEvent event) {
         PageConfigs.buildShopFromRegistry();
+        PageBootstrap.startAtLoad();
     }
 
     /**
@@ -94,11 +94,7 @@ public class QuantumHue {
         PageConfigs.init(configDir);
         // 加载初始阶段实例化默认商店；各模组随后只往记录表里添加分类/商品，到加载完成阶段再统一构建
         PageConfigs.prepareShop();
-        // 加载阶段后台预取更新日志/公告/社群服务，最多尝试 3 次；进入游戏后只读内存
-        PageBootstrap.startAtLoad();
-        // 邮件同样在加载阶段预取到内存，世界加载时直接使用
         MailService.preloadAsync();
-        VersionState.loadCached();
         PacketHandler.init();
         if (event.getSide().isClient()) {
             registerClientPreInit();
