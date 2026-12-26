@@ -1,6 +1,7 @@
 package meowmel.quantumhue.igi;
 
 import meowmel.quantumhue.igi.info.ItemIcon;
+import meowmel.quantumhue.page.ClientPageRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
@@ -14,6 +15,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -26,6 +28,9 @@ public class HudRenderer {
     private long lastRefreshTime = 0;
     private static final long REFRESH_INTERVAL_MS = 1000;
     private final RenderItem renderItem = mc.getRenderItem();
+    private List<String> extensionLines = Collections.emptyList();
+    private long extensionRevision;
+    private int extensionTicks;
 
     /**
      * 客户端Tick事件：每秒刷新一次HUD组的文本内容以节约性能。
@@ -33,6 +38,14 @@ public class HudRenderer {
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        if (!isHudVisible()) {
+            extensionLines = Collections.emptyList();
+            extensionTicks = 0;
+        } else if (--extensionTicks <= 0 || extensionRevision != ClientPageRegistry.hudRevision()) {
+            extensionRevision = ClientPageRegistry.hudRevision();
+            extensionLines = ClientPageRegistry.snapshotHud();
+            extensionTicks = 20;
+        }
         if (mc.world == null || mc.player == null) return;
 
         if (!IGI.isInitialized()) {
@@ -48,19 +61,22 @@ public class HudRenderer {
         }
     }
 
+    private boolean isHudVisible() {
+        return mc.world != null && mc.player != null && mc.currentScreen == null && !mc.gameSettings.hideGUI;
+    }
+
     /**
      * 游戏界面渲染事件：仅在准星可见时（无 GUI 打开）绘制 HUD。
      */
     @SubscribeEvent
     public void onRenderOverlay(RenderGameOverlayEvent.Text event) {
-        if (mc.world == null || mc.player == null) return;
-        // 打开背包/箱子/聊天等 GUI 或按 F1 隐藏界面时不显示
-        if (mc.currentScreen != null || mc.gameSettings.hideGUI) return;
+        if (!isHudVisible()) return;
 
         ScaledResolution resolution = new ScaledResolution(mc);
         int screenWidth = resolution.getScaledWidth();
         int screenHeight = resolution.getScaledHeight();
         FontRenderer fontRenderer = mc.fontRenderer;
+        int extensionY = 4;
 
         for (HudGroup group : IGI.getGroups()) {
             float scale = group.fontSize > 0 ? group.fontSize / (float) fontRenderer.FONT_HEIGHT : 1.0f;
@@ -87,6 +103,9 @@ public class HudRenderer {
             }
             int totalHeight = visibleCount * lineSpacing;
             int startY = group.alignment.getY(scaledScreenHeight, totalHeight, scaledOffsetY);
+            if (group.alignment == Alignment.TOP_LEFT) {
+                extensionY = Math.max(extensionY, (int) Math.ceil((startY + totalHeight) * scale) + 3);
+            }
 
             int visibleIdx = 0;
             for (int lineIdx = 0; lineIdx < lines.size(); lineIdx++) {
@@ -134,6 +153,17 @@ public class HudRenderer {
 
             GlStateManager.popMatrix();
         }
+
+        if (extensionLines.isEmpty() || extensionRevision != ClientPageRegistry.hudRevision()) return;
+        for (int i = 0; i < extensionLines.size() && extensionY + fontRenderer.FONT_HEIGHT <= screenHeight; i++) {
+            String line = extensionLines.get(i);
+            if (fontRenderer.getStringWidth(line) > screenWidth - 6) {
+                line = fontRenderer.trimStringToWidth(line, screenWidth - 6);
+            }
+            fontRenderer.drawStringWithShadow(line, 3, extensionY, 0xFFFFFFFF);
+            extensionY += fontRenderer.FONT_HEIGHT + 1;
+        }
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     /**

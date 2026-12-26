@@ -5,8 +5,12 @@ import meowmel.quantumhue.config.PageConfigs;
 import meowmel.quantumhue.lottery.LotteryConfig;
 import meowmel.quantumhue.market.ShopConfig;
 import meowmel.quantumhue.notice.VersionConfig;
+import meowmel.quantumhue.page.ClientPageRegistry;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+
+import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * QuantumHue 页面系统的对外开放 API：整合包 / 前置模组用它注册商店、抽奖、签到内容与整合包版本。
@@ -45,6 +49,27 @@ import net.minecraft.util.ResourceLocation;
 public final class QuantumHuePageApi {
 
     private QuantumHuePageApi() {}
+
+    // Client-only page/HUD extensions (side-neutral signatures; dedicated servers safely no-op on open).
+    public static boolean registerClientPage(String id, Supplier<ClientPageModel> provider) {
+        return ClientPageRegistry.registerPage(id, provider);
+    }
+
+    public static boolean unregisterClientPage(String id) {
+        return ClientPageRegistry.unregisterPage(id);
+    }
+
+    public static boolean openClientPage(String id) {
+        return ClientPageRegistry.openPage(id);
+    }
+
+    public static boolean registerHudProvider(String id, Supplier<List<String>> provider) {
+        return ClientPageRegistry.registerHud(id, provider);
+    }
+
+    public static boolean unregisterHudProvider(String id) {
+        return ClientPageRegistry.unregisterHud(id);
+    }
 
     // ================================================================ 商店（增量注册）
 
