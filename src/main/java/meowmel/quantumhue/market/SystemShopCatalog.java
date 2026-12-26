@@ -117,6 +117,10 @@ public final class SystemShopCatalog {
         } catch (Throwable ignored) {
             return empty();
         }
+        return build(config, database);
+    }
+
+    static SystemShopCatalog build(ShopConfig.SystemShop config, ShopDatabase database) {
         if (config == null || !config.enabled) {
             return empty();
         }
@@ -145,8 +149,8 @@ public final class SystemShopCatalog {
                 String displayName = item.name == null || item.name.trim().isEmpty()
                         ? stack.getDisplayName()
                         : item.name.trim();
-                String stockKey = categoryConfig.id + "/" + item.id;
-                int stock = database == null ? item.stock : database.getSystemStock(stockKey, item.stock);
+                String key = stockKey(categoryConfig.id, item.id);
+                int stock = database == null ? item.stock : database.getSystemStock(key, item.stock);
                 ItemStack display = stack.copy();
                 display.setCount(Math.max(1, Math.min(item.count, Math.max(1, stack.getMaxStackSize()))));
                 entries.add(new Entry(categoryConfig.id, item.id, displayName, display,

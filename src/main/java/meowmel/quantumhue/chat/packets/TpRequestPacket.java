@@ -9,8 +9,6 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -93,46 +91,21 @@ public class TpRequestPacket implements IMessage {
     // ===== 服务端请求管理器 =====
 
     public static class TpManager {
-        /** targetUUID → { requesterUUID, requesterName, timestamp } */
-        private static final Map<UUID, PendingRequest> pending = new LinkedHashMap<>();
-        private static final long TIMEOUT_MS = 60_000; // 1 分钟超时
-
-        private static class PendingRequest {
-            final UUID requesterUUID;
-            final String requesterName;
-            final long timestamp;
-            PendingRequest(UUID requesterUUID, String requesterName, long timestamp) {
-                this.requesterUUID = requesterUUID;
-                this.requesterName = requesterName;
-                this.timestamp = timestamp;
-            }
-        }
+        private static final TpRequests pending = new TpRequests();
 
         public static void addRequest(UUID targetUUID, UUID requesterUUID, String requesterName) {
-            pending.put(targetUUID, new PendingRequest(requesterUUID, requesterName, System.currentTimeMillis()));
+            pending.add(targetUUID, requesterUUID, requesterName, System.currentTimeMillis());
         }
 
         /** 处理 /tpaccept — 返回 true 表示消费了这次接受 */
         public static boolean acceptTp(UUID accepterUUID) {
-            purgeExpired();
-            PendingRequest req = pending.remove(accepterUUID);
-            if (req == null) return false;
+            return pending.accept(accepterUUID, System.currentTimeMillis(),
+                    id -> FMLCommonHandler.instance().getMinecraftServerInstance().getPlayerList().getPlayerByUUID(id),
+                    (player, message) -> player.sendMessage(new TextComponentString(message)),
+                    TpManager::teleport);
+        }
 
-            EntityPlayerMP requester = FMLCommonHandler.instance().getMinecraftServerInstance()
-                    .getPlayerList().getPlayerByUUID(req.requesterUUID);
-            EntityPlayerMP target = FMLCommonHandler.instance().getMinecraftServerInstance()
-                    .getPlayerList().getPlayerByUUID(accepterUUID);
-
-            if (requester == null) {
-                if (target != null) target.sendMessage(new TextComponentString(
-                        "§c[Tp] 请求者 " + req.requesterName + " 已离线"));
-                return true;
-            }
-            if (target == null) {
-                requester.sendMessage(new TextComponentString("§c[Tp] 对方已离线"));
-                return true;
-            }
-
+        private static void teleport(EntityPlayerMP requester, EntityPlayerMP target) {
             int targetDim = target.dimension;
             double destX = target.posX;
             double destY = target.posY;
@@ -146,9 +119,9 @@ public class TpRequestPacket implements IMessage {
             if (requester.dimension != targetDim) {
                 requester.changeDimension(targetDim, (world, entity, yaw) ->
                         entity.setLocationAndAngles(destX, destY, destZ, destYaw, destPitch));
-                if (requester.dimension != targetDim || requester.world != target.world) {
+                if (!TpRequests.arrived(requester.dimension, targetDim, requester.world, target.world)) {
                     requester.sendMessage(new TextComponentString("§c[Tp] 跨维度传送被阻止"));
-                    return true;
+                    return;
                 }
             }
 
@@ -157,12 +130,6 @@ public class TpRequestPacket implements IMessage {
                     "§a[Tp] 已传送到 " + target.getName() + " 身边"));
             target.sendMessage(new TextComponentString(
                     "§a[Tp] " + requester.getName() + " 已传送到你身边"));
-            return true;
-        }
-
-        private static void purgeExpired() {
-            long cutoff = System.currentTimeMillis() - TIMEOUT_MS;
-            pending.values().removeIf(r -> r.timestamp < cutoff);
         }
     }
 }

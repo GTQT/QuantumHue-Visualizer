@@ -69,10 +69,11 @@ public class ShopDatabase extends WorldSavedData {
         buyOrders.clear();
         systemSold.clear();
 
+        long now = System.currentTimeMillis();
         NBTTagList listingsList = nbt.getTagList("listings", 10);
         for (NBTBase tag : listingsList) {
             TradeItem tradeItem = new TradeItem((NBTTagCompound) tag);
-            if (!tradeItem.isExpired()) {
+            if (!pastRetrievalDeadline(tradeItem, now)) {
                 listings.put(tradeItem.id, tradeItem);
                 playerListings.computeIfAbsent(tradeItem.sellerUUID, key -> new ArrayList<>())
                         .add(tradeItem.id);
@@ -383,12 +384,15 @@ public class ShopDatabase extends WorldSavedData {
 
     // ================================================================ 清理
 
+    private static boolean pastRetrievalDeadline(TradeItem item, long now) {
+        return item.expireTime < now - LISTING_RETRIEVE_GRACE_HOURS * 60L * 60L * 1000L;
+    }
+
     public int cleanupExpiredListings() {
         long now = System.currentTimeMillis();
-        long graceMillis = LISTING_RETRIEVE_GRACE_HOURS * 60L * 60L * 1000L;
         List<UUID> abandoned = new ArrayList<>();
         for (TradeItem item : listings.values()) {
-            if (now - item.expireTime > graceMillis) {
+            if (pastRetrievalDeadline(item, now)) {
                 abandoned.add(item.id);
             }
         }
