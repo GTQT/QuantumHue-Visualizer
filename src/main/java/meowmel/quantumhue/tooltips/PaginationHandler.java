@@ -8,6 +8,7 @@ import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntPredicate;
 
 /**
  * 按屏幕可用高度把正文切成若干页，并把 Ctrl+C / Ctrl+Z 的按键边沿转成页码变化。
@@ -23,14 +24,24 @@ public class PaginationHandler {
      * @param keyState     翻页按键的跨帧状态
      */
     public void calculatePagination(TooltipContent content, int screenHeight, KeyState keyState) {
-        boolean ctrlDown = Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL);
+        boolean ctrlDown = isControlDown(Keyboard::isKeyDown);
         boolean cDown = Keyboard.isKeyDown(Keyboard.KEY_C);
         boolean zDown = Keyboard.isKeyDown(Keyboard.KEY_Z);
         calculatePagination(content, screenHeight, keyState, ctrlDown, cDown, zDown, System.currentTimeMillis());
     }
 
+    static boolean isControlDown(IntPredicate keyDown) {
+        return keyDown.test(Keyboard.KEY_LCONTROL) || keyDown.test(Keyboard.KEY_RCONTROL);
+    }
+
     void calculatePagination(TooltipContent content, int screenHeight, KeyState keyState,
                              boolean ctrlDown, boolean cDown, boolean zDown, long currentTime) {
+        boolean next = ctrlDown && cDown && !zDown && !keyState.wasCPressed;
+        boolean previous = ctrlDown && zDown && !cDown && !keyState.wasZPressed;
+        keyState.wasCtrlPressed = ctrlDown;
+        keyState.wasCPressed = cDown;
+        keyState.wasZPressed = zDown;
+
         List<TooltipTextLine> sourceLines = content.activeLines();
 
         int fixedLineCount = 2;
@@ -59,7 +70,7 @@ public class PaginationHandler {
             return;
         }
 
-        setupPagination(content, maxLinesPerPage, keyState, sourceLines, ctrlDown, cDown, zDown, currentTime);
+        setupPagination(content, maxLinesPerPage, keyState, sourceLines, next, previous, currentTime);
     }
 
     private void resetPagination(TooltipContent content) {
@@ -70,28 +81,18 @@ public class PaginationHandler {
     }
 
     private void setupPagination(TooltipContent content, int maxLinesPerPage, KeyState keyState,
-                                 List<TooltipTextLine> sourceLines,
-                                 boolean ctrlDown, boolean cDown, boolean zDown, long currentTime) {
+                                 List<TooltipTextLine> sourceLines, boolean next, boolean previous, long currentTime) {
         content.needsPagination = true;
         content.totalPages = (int) Math.ceil((double) sourceLines.size() / maxLinesPerPage);
         // 页码挂在 content 上，内容行数收缩时将越界页码钳回有效范围
         content.currentPage = Math.max(0, Math.min(content.currentPage, content.totalPages - 1));
 
-        boolean cPressedThisFrame = cDown && !keyState.wasCPressed;
-        boolean zPressedThisFrame = zDown && !keyState.wasZPressed;
-
-        keyState.wasCtrlPressed = ctrlDown;
-        keyState.wasCPressed = cDown;
-        keyState.wasZPressed = zDown;
-
-        boolean canSwitch = (currentTime - keyState.lastSwitchTime) > KeyState.MIN_SWITCH_INTERVAL;
-
-        if (ctrlDown && canSwitch) {
-            if (cPressedThisFrame && !zDown) {
-                content.currentPage = Math.min(content.currentPage + 1, content.totalPages - 1);
+        if (currentTime - keyState.lastSwitchTime > KeyState.MIN_SWITCH_INTERVAL) {
+            if (next && content.currentPage < content.totalPages - 1) {
+                content.currentPage++;
                 keyState.lastSwitchTime = currentTime;
-            } else if (zPressedThisFrame && !cDown) {
-                content.currentPage = Math.max(content.currentPage - 1, 0);
+            } else if (previous && content.currentPage > 0) {
+                content.currentPage--;
                 keyState.lastSwitchTime = currentTime;
             }
         }
