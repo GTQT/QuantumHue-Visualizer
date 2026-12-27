@@ -30,6 +30,10 @@ public class MessageMailView implements IMessage {
         ERROR
     }
 
+    private static final int MAX_REWARDS = 64;
+    private static final int MAX_REWARD_COUNT = 4096;
+    private static final int REWARD_COUNTS_V1 = 0x51484301;
+
     private Kind kind = Kind.LIST;
     private boolean loading;
     private boolean enabled = true;
@@ -102,19 +106,50 @@ public class MessageMailView implements IMessage {
             for (String line : detail.body) {
                 ByteBufUtils.writeUTF8String(buf, line == null ? "" : line);
             }
-            buf.writeInt(detail.rewards.size());
-            for (ItemStack stack : detail.rewards) {
-                ByteBufUtils.writeItemStack(buf, stack);
-            }
+            int largeRewards = writeRewards(buf, detail.rewards);
             buf.writeLong(detail.money);
             buf.writeBoolean(detail.claimed);
             buf.writeBoolean(detail.started);
             buf.writeBoolean(detail.expired);
+            if (largeRewards > 0) {
+                buf.writeInt(REWARD_COUNTS_V1);
+                buf.writeByte(largeRewards);
+                for (int i = 0; i < detail.rewards.size(); i++) {
+                    int count = detail.rewards.get(i).getCount();
+                    if (count > Byte.MAX_VALUE) {
+                        buf.writeByte(i);
+                        buf.writeShort(count);
+                    }
+                }
+            }
         }
+    }
+
+    private static int writeRewards(ByteBuf buf, List<ItemStack> rewards) {
+        if (rewards.size() > MAX_REWARDS) {
+            throw new IllegalArgumentException("Too many mail rewards");
+        }
+        buf.writeInt(rewards.size());
+        int largeRewards = 0;
+        for (ItemStack stack : rewards) {
+            if (stack.getCount() > MAX_REWARD_COUNT) {
+                throw new IllegalArgumentException("Mail reward count exceeds " + MAX_REWARD_COUNT);
+            }
+            if (stack.getCount() > Byte.MAX_VALUE) {
+                ItemStack display = stack.copy();
+                display.setCount(1);
+                ByteBufUtils.writeItemStack(buf, display);
+                largeRewards++;
+            } else {
+                ByteBufUtils.writeItemStack(buf, stack);
+            }
+        }
+        return largeRewards;
     }
 
     @Override
     public void fromBytes(ByteBuf buf) {
+        detail = null;
         int ordinal = buf.readByte();
         Kind[] kinds = Kind.values();
         kind = ordinal >= 0 && ordinal < kinds.length ? kinds[ordinal] : Kind.LIST;
@@ -155,7 +190,7 @@ public class MessageMailView implements IMessage {
                 parsed.body.add(ByteBufUtils.readUTF8String(buf));
             }
             int rewardCount = buf.readInt();
-            if (rewardCount < 0 || rewardCount > 64) {
+            if (rewardCount < 0 || rewardCount > MAX_REWARDS) {
                 return;
             }
             for (int i = 0; i < rewardCount; i++) {
@@ -165,8 +200,36 @@ public class MessageMailView implements IMessage {
             parsed.claimed = buf.readBoolean();
             parsed.started = buf.readBoolean();
             parsed.expired = buf.readBoolean();
+            if (buf.isReadable() && !readRewardCounts(buf.readSlice(buf.readableBytes()), parsed.rewards)) {
+                return;
+            }
             detail = parsed;
         }
+    }
+
+    private static boolean readRewardCounts(ByteBuf table, List<ItemStack> rewards) {
+        if (table.readableBytes() < 5 || table.readInt() != REWARD_COUNTS_V1) {
+            return false;
+        }
+        int entries = table.readUnsignedByte();
+        if (entries == 0 || entries > rewards.size() || table.readableBytes() != entries * 3) {
+            return false;
+        }
+        int previous = -1;
+        for (int i = 0; i < entries; i++) {
+            int index = table.readUnsignedByte();
+            int count = table.readUnsignedShort();
+            if (index <= previous || index >= rewards.size() || count <= Byte.MAX_VALUE || count > MAX_REWARD_COUNT) {
+                return false;
+            }
+            ItemStack stack = rewards.get(index);
+            if (stack.isEmpty() || stack.getCount() != 1) {
+                return false;
+            }
+            stack.setCount(count);
+            previous = index;
+        }
+        return true;
     }
 
     public static class Handler implements IMessageHandler<MessageMailView, IMessage> {
