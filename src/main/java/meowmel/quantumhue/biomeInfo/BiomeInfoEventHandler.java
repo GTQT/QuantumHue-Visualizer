@@ -4,54 +4,54 @@ import meowmel.quantumhue.QuantumHueConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.biome.Biome;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 
-import java.util.Objects;
-
+@SideOnly(Side.CLIENT)
 public class BiomeInfoEventHandler {
-    private String previousBiome;
-    private int displayTime = 0;
-    private int alpha = 0;
+    private final BiomeInfoState state = new BiomeInfoState();
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
 
-        if (!QuantumHueConfig.biome_info.FADE_OUT && alpha != 255) {
-            alpha = 255;
-        } else if (QuantumHueConfig.biome_info.FADE_OUT) {
-            if (displayTime > 0) {
-                displayTime--;
-            } else if (alpha > 0) {
-                alpha -= QuantumHueConfig.biome_info.FADE_SPEED;
-                if (alpha < 0) alpha = 0;
-            }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world == null || mc.player == null) {
+            state.reset();
+            return;
+        }
+
+        BlockPos pos = visiblePosition(mc);
+        String biome = pos == null ? null : mc.world.getBiome(pos).getBiomeName();
+        QuantumHueConfig.BiomeInfo config = QuantumHueConfig.biome_info;
+        state.tick(biome, config.CHANGE_DELAY_TICKS, config.DISPLAY_TIME, config.FADE_OUT, config.FADE_SPEED);
+    }
+
+    @SubscribeEvent
+    public void onWorldUnload(WorldEvent.Unload event) {
+        if (event.getWorld().isRemote && event.getWorld() == Minecraft.getMinecraft().world) {
+            state.reset();
         }
     }
 
     @SubscribeEvent
     public void onRenderGameOverlay(RenderGameOverlayEvent.Post event) {
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
-        if (!QuantumHueConfig.biome_info.ENABLED || Minecraft.getMinecraft().gameSettings.showDebugInfo) return;
+        if (state.displayedBiome() == null || state.alpha() <= 0) return;
 
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null || mc.player == null) return;
+        if (mc.world == null || mc.player == null || visiblePosition(mc) == null) return;
+        renderBiomeInfo(event, state.displayedBiome(), state.alpha());
+    }
 
+    private static BlockPos visiblePosition(Minecraft mc) {
+        if (!QuantumHueConfig.biome_info.ENABLED || mc.gameSettings.showDebugInfo) return null;
         BlockPos pos = new BlockPos(mc.player.posX, mc.player.getEntityBoundingBox().minY, mc.player.posZ);
-        if (!mc.world.isBlockLoaded(pos) || pos.getY() < 0 || pos.getY() >= 256) return;
-
-        Biome currentBiome = mc.world.getBiome(pos);
-        if (!Objects.equals(previousBiome, currentBiome.getBiomeName())) {
-            previousBiome = currentBiome.getBiomeName();
-            displayTime = QuantumHueConfig.biome_info.DISPLAY_TIME;
-            alpha = 255;
-        }
-
-        if (alpha <= 0) return;
-        renderBiomeInfo(event, currentBiome.getBiomeName(), alpha);
+        return pos.getY() >= 0 && pos.getY() < 256 && mc.world.isBlockLoaded(pos, false) ? pos : null;
     }
 
     private void renderBiomeInfo(RenderGameOverlayEvent event, String biomeName, int alpha) {

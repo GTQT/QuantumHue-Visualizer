@@ -83,6 +83,11 @@ public class QuantumHueConfig {
         @Config.Comment("Enable/disable biome info display")
         public boolean ENABLED = true;
 
+        @Config.Name("Change Delay Ticks")
+        @Config.Comment("Consecutive ticks in a new biome before showing its name (20 ticks = 1 second, 0 = immediate)")
+        @Config.RangeInt(min = 0, max = 200)
+        public int CHANGE_DELAY_TICKS = 20;
+
         @Config.Name("Fade Out")
         @Config.Comment("Fade out text after biome change")
         public boolean FADE_OUT = true;
