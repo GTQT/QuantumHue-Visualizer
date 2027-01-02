@@ -972,9 +972,15 @@ public class ChatScreen extends GuiScreen {
     private void sendShareMessage(String text) {
         Minecraft mc = Minecraft.getMinecraft();
         ChannelType type = activeChannel != null ? activeChannel.getType() : ChannelType.WORLD;
+        String historyText = text;
 
         if (type == ChannelType.WORLD) {
-            mc.player.sendChatMessage(text);
+            // 物品展示名常带 § 颜色码（GT 物品几乎都有），原版聊天会把 § 当成非法字符
+            // 直接断开连接；单人模式里这个断开还会让客户端卡死。必须先清理。
+            String safe = ChatTextSanitizer.forVanillaChat(text);
+            if (safe.isEmpty()) return;
+            mc.player.sendChatMessage(safe);
+            historyText = safe;
         } else if (type == ChannelType.PRIVATE) {
             String partner = activeChannel.getPartnerName();
             PacketHandler.sendToServer(new ChatPrivatePacket(partner, text,
@@ -990,7 +996,7 @@ public class ChatScreen extends GuiScreen {
                     "group:" + activeChannel.getGroupId());
         }
 
-        mc.ingameGUI.getChatGUI().addToSentMessages(text);
+        mc.ingameGUI.getChatGUI().addToSentMessages(historyText);
     }
 
     private void drawInputBar(int mx, int my) {
@@ -1739,7 +1745,10 @@ public class ChatScreen extends GuiScreen {
         if (text.startsWith("/")) {
             mc.player.sendChatMessage(text);
         } else if (type == ChannelType.WORLD) {
-            mc.player.sendChatMessage(text);
+            String safe = ChatTextSanitizer.forVanillaChat(text);
+            if (safe.isEmpty()) return;
+            mc.player.sendChatMessage(safe);
+            text = safe;
         } else if (type == ChannelType.PRIVATE) {
             String partner = activeChannel.getPartnerName();
             PacketHandler.sendToServer(new ChatPrivatePacket(partner, text, mc.player.getName(), mc.player.getUniqueID()));
